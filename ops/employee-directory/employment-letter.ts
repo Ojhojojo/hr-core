@@ -77,7 +77,8 @@ export function emptyLetterDraft(
     address: data.shop?.address?.trim() ?? '',
     phone: data.shop?.phone?.trim() ?? '',
     workerName: data.person.displayName,
-    position: data.person.position?.trim() || personRoleLabel(data.person.role, data.person.subrole),
+    position:
+      data.person.position?.trim() || personRoleLabel(data.person.role, data.person.subrole),
     startDate: data.person.hireDate ?? '',
     payBasis: data.payBasis?.trim() ?? '',
     ratePhp: rate,
