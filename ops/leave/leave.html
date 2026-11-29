@@ -275,7 +275,9 @@
 
           <ng-container matColumnDef="role">
             <th mat-header-cell *matHeaderCellDef>Role</th>
-            <td mat-cell *matCellDef="let member" data-label="Role">{{ member.role }}</td>
+            <td mat-cell *matCellDef="let member" data-label="Role">
+              {{ memberAccessLabel(member) }}
+            </td>
           </ng-container>
 
           <ng-container matColumnDef="vacation">

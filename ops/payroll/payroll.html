@@ -558,7 +558,7 @@
             </span>
             <!-- #508: role, shop, basis and rate sit under the name so the register fits 1024 wide. -->
             <span class="ops-cell-sub">
-              {{ formatRole(row.role) }}
+              {{ staffAccessLabel(row) }}
               @if (showShopColumn()) {
                 · {{ row.branchName ?? '—' }}
               }
@@ -926,7 +926,7 @@
             <div class="ops-cell-stack">
               <strong>{{ row.staffName }}</strong>
               <span class="ops-cell-sub">
-                {{ formatRole(row.role) }} · {{ row.branch ?? '—' }} · hired
+                {{ staffAccessLabel(row) }} · {{ row.branch ?? '—' }} · hired
                 {{ formatDay(row.hireDate) }}
               </span>
               @if (row.payBasis || row.ratePhp != null) {

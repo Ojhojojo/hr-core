@@ -54,6 +54,8 @@ export interface StaffLeaveBalances {
   staffId: string;
   displayName: string;
   role: string;
+  subrole?: string | null;
+  position?: string | null;
   balances: LeaveBalance[];
 }
 

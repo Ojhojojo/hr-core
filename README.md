@@ -51,6 +51,8 @@ with a lint rule. `hr-host.ts` exports:
 - `canPickHomeShop(me)`: whether the signed-in owner may choose a person's home shop
 - `clocksByDefault(role)`: whether a new person of that role starts with Uses time clock on (`mustClock`). Use the same rule as the API's `HrRoles.ClocksByDefault`
 - `subroleOptionsForRole(role)` and `type StaffSubroleOption`: optional per-role subrole choices shown in the employee directory dialog (return `[]` when unused)
+- `pickableAccessOptions()`, `accessValueFor(role, subrole)`, `roleAndSubroleFromAccess(value)`, and `type PickableAccessOption`: flattened Access picker for Directory invite/edit. Return `[]` from `pickableAccessOptions()` to keep the Role dropdown. Each option maps to a base `role` plus `subrole` (Owner uses `value: 'owner'` and `subrole: null`). Do not include a blank/default Access option when the host uses subroles.
+- `displayStaffRoleLabel(role, subrole, position)`: Position, then Access label, for leave/payroll/letter fallbacks. Do not print raw Admin/Technician/Sales when Access or Position is set.
 
 It also passes in app-only pieces shown inside HR screens. In Rakkii these are the job
 handover dialog and the KPI scorecards tab, and another app can supply stubs. The app

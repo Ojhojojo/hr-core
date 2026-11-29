@@ -7,6 +7,7 @@ import { MatInput } from '@angular/material/input';
 import { jsPDF } from 'jspdf';
 import { ShopInfo, apiErrorMessage, manilaToday, OpsDateModule } from '@hr-host';
 import { EmployeeCard, EmployeeDirectoryApi, EmploymentDocType } from './employee-directory.api';
+import { personRoleLabel } from './employee-directory.dialogs';
 import { pdfText } from '../pdf-text';
 
 export type EmploymentLetterKind = 'offer' | 'coe';
@@ -76,7 +77,7 @@ export function emptyLetterDraft(
     address: data.shop?.address?.trim() ?? '',
     phone: data.shop?.phone?.trim() ?? '',
     workerName: data.person.displayName,
-    position: data.person.position?.trim() || data.person.role,
+    position: data.person.position?.trim() || personRoleLabel(data.person.role, data.person.subrole),
     startDate: data.person.hireDate ?? '',
     payBasis: data.payBasis?.trim() ?? '',
     ratePhp: rate,

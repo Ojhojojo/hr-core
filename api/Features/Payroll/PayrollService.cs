@@ -253,7 +253,9 @@ public sealed partial class PayrollService(IHrDb db, HrCoreOptions? options = nu
                 LoanItems: loan.Items,
                 DayPayOverrides: staffDayOverrides?.Select(ToDayPayOverrideDto).ToList(),
                 StatutorySuggested: suggestion is { Applied: true },
-                StatutoryNote: suggestion is { Applied: false } ? suggestion.Note : null));
+                StatutoryNote: suggestion is { Applied: false } ? suggestion.Note : null,
+                Subrole: HrRoles.AccessSubrole(staff),
+                Position: staff.Position));
         }
 
         var grandTotal = rows.Sum(r => r.Amount);
@@ -368,7 +370,9 @@ public sealed partial class PayrollService(IHrDb db, HrCoreOptions? options = nu
                     AllowancesOverridden: allowancesOverridden.Contains(line.StaffId),
                     LoanDeductions: line.LoanDeductions,
                     LoanItems: loans is { Count: > 0 } ? loans : null,
-                    OtPay: line.OtPay ?? 0m);
+                    OtPay: line.OtPay ?? 0m,
+                    Subrole: staff is null ? null : HrRoles.AccessSubrole(staff),
+                    Position: staff?.Position);
             })
             .ToList();
 

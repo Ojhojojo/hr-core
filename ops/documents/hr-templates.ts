@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import { ShopInfo, formatPhp } from '@hr-host';
 import { EmployeeCard } from '../employee-directory/employee-directory.api';
+import { personRoleLabel } from '../employee-directory/employee-directory.dialogs';
 import { formatLetterDate } from '../employee-directory/employment-letter';
 import { pdfText } from '../pdf-text';
 
@@ -219,7 +220,7 @@ export function applyShopLetterhead(draft: HrDocumentDraft, shop: ShopInfo): voi
 
 export function applyWorker(draft: HrDocumentDraft, person: EmployeeCard): void {
   draft.workerName = person.displayName;
-  draft.position = person.position?.trim() || person.role;
+  draft.position = person.position?.trim() || personRoleLabel(person.role, person.subrole);
   draft.department = person.department?.trim() ?? '';
   draft.employeeNo = person.employeeNo?.trim() ?? '';
   draft.workerTin = person.tin?.trim() ?? '';

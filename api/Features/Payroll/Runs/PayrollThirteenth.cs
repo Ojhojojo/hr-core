@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using HrCore.Features.Staff;
 using Microsoft.EntityFrameworkCore;
 
 namespace HrCore.Features.Payroll;
@@ -440,6 +441,8 @@ public sealed partial class PayrollService
             used ? stored!.BasicEarnedOverride : null,
             basic,
             ThirteenthAmount(basic),
-            used);
+            used,
+            HrRoles.AccessSubrole(staff),
+            staff.Position);
     }
 }

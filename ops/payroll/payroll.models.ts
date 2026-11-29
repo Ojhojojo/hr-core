@@ -16,6 +16,8 @@ export interface PayrollStaffRow {
   staffId: string;
   staffName: string;
   role: string;
+  subrole?: string | null;
+  position?: string | null;
   branchId?: string | null;
   branchName?: string | null;
   branchCode?: string | null;
@@ -201,6 +203,8 @@ export interface ThirteenthMonthRow {
   staffId: string;
   staffName: string;
   role: string;
+  subrole?: string | null;
+  position?: string | null;
   branch?: string | null;
   hireDate?: string | null;
   payBasis?: PayBasis | null;

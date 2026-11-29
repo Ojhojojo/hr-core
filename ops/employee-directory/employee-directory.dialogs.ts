@@ -7,10 +7,14 @@ import { MatDivider } from '@angular/material/divider';
 import { MatError, MatFormField, MatHint, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import {
+  type PickableAccessOption,
   type ScorecardPeriod,
   type StaffSubroleOption,
+  accessValueFor,
   apiErrorMessage,
   clocksByDefault,
+  pickableAccessOptions,
+  roleAndSubroleFromAccess,
   subroleLabel,
   subroleOptionsForRole,
   TIN_FORMAT_HINT,
@@ -216,7 +220,31 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
           <section class="dir-form-section" data-section="role">
             <h3 class="dir-form-title">Role &amp; access</h3>
             <div class="dir-form-grid">
-              @if (data.mode === 'add' || data.isOwner) {
+              @if (useFlattenedAccess()) {
+                @if (data.mode === 'add' || data.isOwner) {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Access</mat-label>
+                    <mat-select
+                      name="access"
+                      [(ngModel)]="accessKey"
+                      (ngModelChange)="onAccessChange($event)"
+                      required
+                    >
+                      @for (opt of accessOptions(); track opt.value) {
+                        <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                      }
+                    </mat-select>
+                    @if (selectedAccessHint()) {
+                      <mat-hint>{{ selectedAccessHint() }}</mat-hint>
+                    }
+                  </mat-form-field>
+                } @else {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Access</mat-label>
+                    <input matInput name="accessReadonly" [value]="accessDisplayLabel()" disabled />
+                  </mat-form-field>
+                }
+              } @else if (data.mode === 'add' || data.isOwner) {
                 <mat-form-field appearance="outline">
                   <mat-label>Role</mat-label>
                   <mat-select name="role" [(ngModel)]="role" (ngModelChange)="onRoleChange($event)">
@@ -246,7 +274,11 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                   </mat-select>
                 </mat-form-field>
               }
-              @if ((data.mode === 'add' || data.isOwner) && subroleOptions().length > 0) {
+              @if (
+                !useFlattenedAccess() &&
+                (data.mode === 'add' || data.isOwner) &&
+                subroleOptions().length > 0
+              ) {
                 <mat-form-field appearance="outline" class="dir-span-2">
                   <mat-label>Access</mat-label>
                   <mat-select name="subrole" [(ngModel)]="subrole">
@@ -560,6 +592,10 @@ export class DirectoryPersonDialog {
   protected email = '';
   protected role: DirectoryRole = this.data.person?.role ?? this.data.presetRole ?? 'technician';
   protected subrole: string | null = this.data.person?.subrole ?? null;
+  protected accessKey: string | null = accessValueFor(
+    this.data.person?.role ?? this.data.presetRole,
+    this.data.person?.subrole,
+  );
   protected hireDate = this.data.person?.hireDate ?? '';
   protected separationDate = this.data.person?.separationDate ?? '';
   protected separationReason = this.data.person?.separationReason ?? '';
@@ -664,6 +700,36 @@ export class DirectoryPersonDialog {
     return ROLE_HINTS[role] ?? '';
   }
 
+  protected accessOptions(): readonly PickableAccessOption[] {
+    return pickableAccessOptions();
+  }
+
+  protected useFlattenedAccess(): boolean {
+    return this.accessOptions().length > 0;
+  }
+
+  protected accessDisplayLabel(): string {
+    const selected = this.accessOptions().find((opt) => opt.value === this.accessKey);
+    if (selected) {
+      return selected.label;
+    }
+    return personRoleLabel(this.role, this.subrole);
+  }
+
+  protected selectedAccessHint(): string {
+    return this.accessOptions().find((opt) => opt.value === this.accessKey)?.hint ?? '';
+  }
+
+  protected onAccessChange(value: string | null): void {
+    this.accessKey = value;
+    const mapped = roleAndSubroleFromAccess(value);
+    if (!mapped) {
+      return;
+    }
+    this.onRoleChange(mapped.role as DirectoryRole);
+    this.subrole = mapped.subrole;
+  }
+
   protected subroleOptions(): readonly StaffSubroleOption[] {
     return subroleOptionsForRole(this.role);
   }
@@ -731,6 +797,16 @@ export class DirectoryPersonDialog {
     if (!displayName) {
       this.error.set('Name is required.');
       return;
+    }
+
+    if (this.useFlattenedAccess() && (this.data.mode === 'add' || this.data.isOwner)) {
+      const mapped = roleAndSubroleFromAccess(this.accessKey);
+      if (!mapped) {
+        this.error.set('Access is required.');
+        return;
+      }
+      this.role = mapped.role as DirectoryRole;
+      this.subrole = mapped.subrole;
     }
 
     this.saving.set(true);
