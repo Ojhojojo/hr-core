@@ -8,6 +8,7 @@ import {
   apiErrorMessage,
   BannerComponent,
   canManageShopHr,
+  displayStaffRoleLabel,
   MetricStripComponent,
   OpsConfirmService,
   OpsToastService,
@@ -216,6 +217,10 @@ export class LeavePage {
     const me = this.auth.me();
     return canManageShopHr(me?.staffRole, me?.subrole);
   });
+
+  protected memberAccessLabel(member: StaffLeaveBalances): string {
+    return displayStaffRoleLabel(member.role, member.subrole, member.position);
+  }
 
   protected readonly currentStaffId = computed(() => {
     const me = this.auth.me();

@@ -21,6 +21,7 @@ const activePerson: EmployeeCard = {
   emergencyContactName: 'Jose',
   emergencyContactPhone: '09180000001',
   position: 'Lead painter',
+  subrole: 'workshop_board',
   status: 'active',
   branchId: 'branch-1',
   canCanvassAndPaySuppliers: false,
@@ -162,7 +163,7 @@ describe('Employee directory', () => {
     expect(host.textContent).toContain('Tech Worker');
   });
 
-  it('admin edit shows role read-only and sends no role', async () => {
+  it('admin edit shows Access read-only and sends no role', async () => {
     const { http, fixture, host } = await mount('admin');
     (host.querySelector('button[name="rowMenu"]') as HTMLButtonElement).click();
     fixture.detectChanges();
@@ -172,9 +173,12 @@ describe('Employee directory', () => {
     await fixture.whenStable();
 
     expect(document.body.querySelector('mat-select[name="role"]')).toBeNull();
-    const roleInput = document.body.querySelector('input[name="roleReadonly"]') as HTMLInputElement;
-    expect(roleInput.value).toBe('Technician');
-    expect(roleInput.disabled).toBe(true);
+    expect(document.body.querySelector('mat-select[name="access"]')).toBeNull();
+    const accessInput = document.body.querySelector(
+      'input[name="accessReadonly"]',
+    ) as HTMLInputElement;
+    expect(accessInput.value).toBe('Workshop board');
+    expect(accessInput.disabled).toBe(true);
 
     const form = document.body.querySelector('form#directory-person') as HTMLFormElement;
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -207,7 +211,8 @@ describe('Employee directory', () => {
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(document.body.querySelector('mat-select[name="role"]')).toBeTruthy();
+    expect(document.body.querySelector('mat-select[name="role"]')).toBeNull();
+    expect(document.body.querySelector('mat-select[name="access"]')).toBeTruthy();
     expect(document.body.textContent).toContain('Pay rate');
     expect(document.body.textContent).toContain('May canvass & pay suppliers');
     expect(document.body.textContent).toContain('Uses time clock');
@@ -239,6 +244,31 @@ describe('Employee directory', () => {
       (req) => req.url.includes('/api/employee-directory') && !req.url.includes('/documents'),
     );
     reload.flush({ headcount: 1, items: [activePerson], configHealth: [] });
+  });
+
+  it('owner add hides Role, requires Access, and never offers Default or Bare Admin', async () => {
+    const { http, fixture, host } = await mount('owner');
+    const add = Array.from(host.querySelectorAll('button')).find((button) =>
+      (button.textContent ?? '').includes('Add person'),
+    ) as HTMLButtonElement;
+    add.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.querySelector('mat-select[name="role"]')).toBeNull();
+    expect(document.body.querySelector('mat-select[name="access"]')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Default (standard');
+
+    const name = document.body.querySelector('input[name="displayName"]') as HTMLInputElement;
+    name.value = 'New Tech';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const form = document.body.querySelector('form#directory-person') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('Access is required.');
+    http.expectNone((req) => req.method === 'POST');
   });
 
   it('owner row has no edit button for admin, but has edit button for owner', async () => {

@@ -40,7 +40,9 @@ public sealed record PayrollStaffRowDto(
     decimal LeaveDaysPaid = 0m,
     IReadOnlyList<PayrollDayPayOverrideDto>? DayPayOverrides = null,
     bool StatutorySuggested = false,
-    string? StatutoryNote = null);
+    string? StatutoryNote = null,
+    string? Subrole = null,
+    string? Position = null);
 
 /// <summary>#390: one calendar day's pay override shown on the draft register.</summary>
 public sealed record PayrollDayPayOverrideDto(
@@ -181,7 +183,9 @@ public sealed record ThirteenthMonthRowDto(
     decimal? BasicEarnedOverride,
     decimal BasicEarned,
     decimal ThirteenthMonth,
-    bool UsedOverride);
+    bool UsedOverride,
+    string? Subrole = null,
+    string? Position = null);
 
 public sealed record ThirteenthMonthResponse(
     int Year,

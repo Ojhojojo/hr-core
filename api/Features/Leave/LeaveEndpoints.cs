@@ -197,7 +197,9 @@ public static class LeaveEndpoints
                     member.Id,
                     member.Profile?.DisplayName ?? "",
                     member.Role.ToString().ToLowerInvariant(),
-                    balances));
+                    balances,
+                    HrRoles.AccessSubrole(member),
+                    member.Position));
             }
 
             return Results.Ok(teamBalances);
@@ -1223,7 +1225,9 @@ public sealed record StaffLeaveBalancesResponse(
     Guid StaffId,
     string DisplayName,
     string Role,
-    List<LeaveBalanceResponse> Balances);
+    List<LeaveBalanceResponse> Balances,
+    string? Subrole = null,
+    string? Position = null);
 
 public sealed record LeaveAllotmentResponse(
     Guid StaffId,

@@ -22,6 +22,7 @@ import {
   PeriodRange,
   SkeletonComponent,
   StatusBadgeComponent,
+  displayStaffRoleLabel,
 } from '@hr-host';
 import { manilaWeekRange } from '../attendance/attendance';
 import { MatDialog } from '@angular/material/dialog';
@@ -1824,6 +1825,17 @@ export class PayrollPage {
     }
     const words = role.replace(/_/g, ' ');
     return words.charAt(0).toUpperCase() + words.slice(1);
+  }
+
+  protected staffAccessLabel(row: {
+    role?: string | null;
+    subrole?: string | null;
+    position?: string | null;
+  }): string {
+    if ((row.position ?? '').trim() || (row.subrole ?? '').trim()) {
+      return displayStaffRoleLabel(row.role, row.subrole, row.position);
+    }
+    return this.formatRole(row.role);
   }
 
   private rememberThirteenthDrafts(rows: ThirteenthMonthRow[]): void {
