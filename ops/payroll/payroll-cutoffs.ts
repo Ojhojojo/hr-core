@@ -9,7 +9,7 @@ export const PAYROLL_CUTOFF_LABELS: Record<PayrollCutoff, string> = {
   'second-half': '16th–end of month (paid on the 5th)',
 };
 
-/** From and To for a cutoff in the month that `anchor` (YYYY-MM-DD) falls in. */
+/** From and To for a cutoff in the month that `anchor` (YYYY-MM-DD, normally today) falls in. */
 export function payrollCutoffRange(
   cutoff: PayrollCutoff,
   anchor: string,
