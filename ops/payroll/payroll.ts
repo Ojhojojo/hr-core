@@ -725,9 +725,9 @@ export class PayrollPage {
 
   protected readonly cutoffLabels = PAYROLL_CUTOFF_LABELS;
 
-  /** Sets From and To to a cutoff of the month being viewed. Both stay editable. */
+  /** Sets From and To to a cutoff of the current month (#1073). Both stay editable. */
   protected pickCutoff(cutoff: PayrollCutoff): void {
-    this.onPeriodChange(payrollCutoffRange(cutoff, this.from() || manilaToday()));
+    this.onPeriodChange(payrollCutoffRange(cutoff, manilaToday()));
   }
 
   onIncludeInactiveToggle(checked: boolean): void {
