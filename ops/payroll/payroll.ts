@@ -26,6 +26,7 @@ import {
 } from '@hr-host';
 import { manilaWeekRange } from '../attendance/attendance';
 import { MatDialog } from '@angular/material/dialog';
+import { PAYROLL_CUTOFF_LABELS, PayrollCutoff, payrollCutoffRange } from './payroll-cutoffs';
 import { defaultPayrollPeriod, earlyPayFromWarning, PayFromDateResponse } from './pay-from';
 import { PayrollApi } from './payroll.api';
 import { AllowanceOverrideDialog } from './payroll-allowance-dialog';
@@ -720,6 +721,13 @@ export class PayrollPage {
     this.to.set(range.to);
     this.statutorySchedule.set(this.isSingleMonth() ? 'full_month' : 'semi_monthly');
     this.load();
+  }
+
+  protected readonly cutoffLabels = PAYROLL_CUTOFF_LABELS;
+
+  /** Sets From and To to a cutoff of the month being viewed. Both stay editable. */
+  protected pickCutoff(cutoff: PayrollCutoff): void {
+    this.onPeriodChange(payrollCutoffRange(cutoff, this.from() || manilaToday()));
   }
 
   onIncludeInactiveToggle(checked: boolean): void {
