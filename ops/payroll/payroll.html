@@ -181,6 +181,23 @@
         </mat-button-toggle-group>
       </div>
 
+      <button
+        matButton="outlined"
+        type="button"
+        name="cutoffFirstHalf"
+        (click)="pickCutoff('first-half')"
+      >
+        {{ cutoffLabels['first-half'] }}
+      </button>
+      <button
+        matButton="outlined"
+        type="button"
+        name="cutoffSecondHalf"
+        (click)="pickCutoff('second-half')"
+      >
+        {{ cutoffLabels['second-half'] }}
+      </button>
+
       @if (!isLocked() && ratedRows().length > 0) {
         <button
           matButton="outlined"
