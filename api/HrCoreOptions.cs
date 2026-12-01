@@ -14,4 +14,11 @@ public sealed class HrCoreOptions
     /// No table or column is involved, so a host needs no migration.
     /// </summary>
     public bool SuggestStatutoryInPreview { get; set; }
+
+    /// <summary>
+    /// When true, the signed-in staff row and a person's allowed shops are kept in memory for 30 seconds
+    /// instead of being read on every request. The host must add <see cref="HrLookupCacheInterceptor"/> to its
+    /// DbContext so a save to Staff, Profile or Branch clears the cache. Off: every request reads the database.
+    /// </summary>
+    public bool CacheLookups { get; set; }
 }

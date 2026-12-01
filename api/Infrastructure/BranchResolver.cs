@@ -12,7 +12,7 @@ public sealed class PublicBranchException(int statusCode, string message) : Exce
     public int StatusCode { get; } = statusCode;
 }
 
-public sealed class BranchResolver(IHrDb db)
+public sealed class BranchResolver(IHrDb db, HrLookupCache cache)
 {
     public const string HeaderName = "X-Branch-Code";
 
@@ -141,6 +141,14 @@ public sealed class BranchResolver(IHrDb db)
     /// <summary>Live shops a staff member can work in (same rule the ops endpoints use). Null = no staff.</summary>
     public async Task<IReadOnlyList<Branch>> AllowedOpsAsync(Staff? staff, CancellationToken cancellationToken)
     {
+        // The answer depends only on role, home shop and shop-scoped-owner, so it is shared between people.
+        var key = $"allowed:{staff?.Role}:{staff?.BranchId}:{staff.IsShopScopedOwner()}";
+        return (await cache.GetOrLoadAsync<IReadOnlyList<Branch>>(
+            key, async () => await LoadAllowedOpsAsync(staff, cancellationToken)))!;
+    }
+
+    private async Task<IReadOnlyList<Branch>> LoadAllowedOpsAsync(Staff? staff, CancellationToken cancellationToken)
+    {
         if (staff.IsShopScopedOwner() && staff!.BranchId is Guid scopedHome)
         {
             return await db.Branches.AsNoTracking()
@@ -157,7 +165,11 @@ public sealed class BranchResolver(IHrDb db)
                     .ToListAsync(cancellationToken);
             }
 
-            return [await DefaultLiveAsync(cancellationToken)];
+            // Untracked: this result is cached and shared between requests.
+            return [await db.Branches.AsNoTracking()
+                .Where(b => b.IsLive)
+                .OrderBy(b => b.CreatedAtUtc)
+                .FirstAsync(cancellationToken)];
         }
 
         return await db.Branches.AsNoTracking()
