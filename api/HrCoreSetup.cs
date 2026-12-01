@@ -37,6 +37,8 @@ public static class HrCoreSetup
         var options = new HrCoreOptions();
         configure(options);
         services.AddSingleton(options);
+        services.AddSingleton<HrLookupCache>();
+        services.AddSingleton<HrLookupCacheInterceptor>();
         services.AddScoped<IHrDb>(sp => sp.GetRequiredService<TDb>());
         services.AddScoped<StaffAuthorizationFilter>();
         services.AddScoped<BranchResolver>();

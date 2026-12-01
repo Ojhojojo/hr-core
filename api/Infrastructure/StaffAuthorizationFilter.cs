@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HrCore.Infrastructure;
 
-public sealed class StaffAuthorizationFilter(IHrDb db, IWebHostEnvironment environment) : IEndpointFilter
+public sealed class StaffAuthorizationFilter(IHrDb db, IWebHostEnvironment environment, HrLookupCache cache) : IEndpointFilter
 {
     public const string StaffItemKey = "Staff";
     public const string TestAuthUserHeader = "X-Test-Auth-User-Id";
@@ -24,7 +24,7 @@ public sealed class StaffAuthorizationFilter(IHrDb db, IWebHostEnvironment envir
             var testAuth = context.HttpContext.Request.Headers[TestAuthUserHeader].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(testAuth))
             {
-                await BindStaffAsync(context.HttpContext, db, testAuth, context.HttpContext.RequestAborted);
+                await BindStaffAsync(context.HttpContext, db, cache, testAuth, context.HttpContext.RequestAborted);
                 MarkIfAuthenticatedWithoutStaff(context.HttpContext);
                 return await next(context);
             }
@@ -35,7 +35,7 @@ public sealed class StaffAuthorizationFilter(IHrDb db, IWebHostEnvironment envir
 
         if (!string.IsNullOrWhiteSpace(authUserId))
         {
-            await BindStaffAsync(context.HttpContext, db, authUserId, context.HttpContext.RequestAborted);
+            await BindStaffAsync(context.HttpContext, db, cache, authUserId, context.HttpContext.RequestAborted);
             MarkIfAuthenticatedWithoutStaff(context.HttpContext);
         }
 
@@ -62,12 +62,14 @@ public sealed class StaffAuthorizationFilter(IHrDb db, IWebHostEnvironment envir
     private static async Task BindStaffAsync(
         HttpContext http,
         IHrDb db,
+        HrLookupCache cache,
         string authUserId,
         CancellationToken cancellationToken)
     {
-        var staff = await db.Staff.AsNoTracking()
+        // Only a found, active person is cached, so a newly invited person is never refused from memory.
+        var staff = await cache.GetOrLoadAsync($"staff:{authUserId}", () => db.Staff.AsNoTracking()
             .Include(s => s.Profile)
-            .FirstOrDefaultAsync(s => s.Profile!.AuthUserId == authUserId && s.Active, cancellationToken);
+            .FirstOrDefaultAsync(s => s.Profile!.AuthUserId == authUserId && s.Active, cancellationToken));
         if (staff is not null)
         {
             http.Items[StaffItemKey] = staff;
