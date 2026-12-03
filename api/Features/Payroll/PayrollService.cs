@@ -1085,6 +1085,7 @@ public sealed partial class PayrollService(IHrDb db, HrCoreOptions? options = nu
         var staffQuery = db.Staff.AsNoTracking()
             .Include(s => s.Profile)
             .Include(s => s.Branch)
+            .Where(s => !s.IsHidden)
             .AsQueryable();
 
         if (!includeInactive)
