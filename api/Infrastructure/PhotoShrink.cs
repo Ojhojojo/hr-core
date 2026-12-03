@@ -15,6 +15,53 @@ public static class PhotoShrink
     public const long MaxPdfBytes = 15 * 1024 * 1024;
     public const long MaxOtherBytes = 15 * 1024 * 1024;
 
+    /// <summary>Pixels in the file as shot. Far above any phone camera (about 50 MP); only a crafted file reaches it.</summary>
+    public const long MaxSourcePixels = 200_000_000;
+
+    /// <summary>
+    /// Pixels held in memory while shrinking (4 bytes each, so 40 MP is 160 MB). JPEG and WebP are decoded at a
+    /// reduced size, so a 50 MP phone photo needs about 12 MP. A PNG cannot be reduced while decoding, so it counts in full.
+    /// </summary>
+    public const long MaxDecodedPixels = 40_000_000;
+
+    public const string UnreadableImageMessage = "Upload a photo or PDF.";
+    public const string TooManyPixelsMessage = "That photo is too large. Use a smaller photo or a screenshot.";
+
+    // Decoding and resizing are CPU and memory heavy: let two run at once, queue the rest.
+    private static readonly SemaphoreSlim ImageGate = new(2, 2);
+
+    /// <summary>Runs image work after waiting for a free slot, so uploads queue instead of stacking in memory.</summary>
+    public static async Task<T> RunGatedAsync<T>(Func<T> work, CancellationToken cancellationToken)
+    {
+        await ImageGate.WaitAsync(cancellationToken);
+        try
+        {
+            return work();
+        }
+        finally
+        {
+            ImageGate.Release();
+        }
+    }
+
+    public static async Task<byte[]> ReadAllBytesAsync(Stream content, CancellationToken cancellationToken)
+    {
+        if (content.CanSeek)
+        {
+            var remaining = content.Length - content.Position;
+            if (remaining is > 0 and <= int.MaxValue)
+            {
+                var exact = new byte[remaining];
+                await content.ReadExactlyAsync(exact, cancellationToken);
+                return exact;
+            }
+        }
+
+        using var buffer = new MemoryStream();
+        await content.CopyToAsync(buffer, cancellationToken);
+        return buffer.ToArray();
+    }
+
     private static readonly SKSamplingOptions HighQualitySampling =
         new(SKCubicResampler.Mitchell);
 
@@ -24,10 +71,9 @@ public static class PhotoShrink
         string? contentType,
         CancellationToken cancellationToken)
     {
-        using var buffer = new MemoryStream();
-        await content.CopyToAsync(buffer, cancellationToken);
+        var bytes = await ReadAllBytesAsync(content, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
-        return Process(buffer.ToArray(), fileName, contentType);
+        return await RunGatedAsync(() => Process(bytes, fileName, contentType), cancellationToken);
     }
 
     public static async Task<ProcessedFile> ProcessFormFileAsync(IFormFile upload, CancellationToken cancellationToken)
@@ -36,7 +82,15 @@ public static class PhotoShrink
         return await ProcessAsync(stream, Path.GetFileName(upload.FileName), upload.ContentType, cancellationToken);
     }
 
-    public static ProcessedFile Process(byte[] original, string fileName, string? contentType)
+    /// <param name="requireReadableImage">
+    /// When true an image that cannot be decoded is rejected instead of being stored as it came
+    /// (payment proofs). The decode that shrinks the photo is the check, so nothing is decoded twice.
+    /// </param>
+    public static ProcessedFile Process(
+        byte[] original,
+        string fileName,
+        string? contentType,
+        bool requireReadableImage = false)
     {
         ArgumentNullException.ThrowIfNull(original);
         var name = string.IsNullOrWhiteSpace(fileName) ? "file" : Path.GetFileName(fileName);
@@ -54,7 +108,7 @@ public static class PhotoShrink
 
         if (LooksLikeImage(original, type, name))
         {
-            return ShrinkImage(original, name, type);
+            return ShrinkImage(original, name, type, requireReadableImage);
         }
 
         if (original.LongLength > MaxOtherBytes)
@@ -65,14 +119,16 @@ public static class PhotoShrink
         return new ProcessedFile(original, name, type);
     }
 
-    private static ProcessedFile ShrinkImage(byte[] original, string fileName, string contentType)
+    private static ProcessedFile ShrinkImage(byte[] original, string fileName, string contentType, bool requireReadable)
     {
         try
         {
             using var oriented = DecodeOrientated(original);
             if (oriented is null)
             {
-                return FallbackUnreadableImage(original, fileName, contentType);
+                return requireReadable
+                    ? throw new InvalidOperationException(UnreadableImageMessage)
+                    : FallbackUnreadableImage(original, fileName, contentType);
             }
 
             using var resized = ResizeToMaxLongEdge(oriented);
@@ -80,7 +136,9 @@ public static class PhotoShrink
             using var encoded = flattened.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
             if (encoded is null)
             {
-                return FallbackUnreadableImage(original, fileName, contentType);
+                return requireReadable
+                    ? throw new InvalidOperationException(UnreadableImageMessage)
+                    : FallbackUnreadableImage(original, fileName, contentType);
             }
 
             var bytes = encoded.ToArray();
@@ -100,6 +158,10 @@ public static class PhotoShrink
         catch (InvalidOperationException)
         {
             throw;
+        }
+        catch (Exception) when (requireReadable)
+        {
+            throw new InvalidOperationException(UnreadableImageMessage);
         }
         catch (Exception)
         {
@@ -123,7 +185,19 @@ public static class PhotoShrink
             return null;
         }
 
-        var decoded = new SKBitmap(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        // Size is read from the header, before any pixels are allocated.
+        if ((long)info.Width * info.Height > MaxSourcePixels)
+        {
+            throw new InvalidOperationException(TooManyPixelsMessage);
+        }
+
+        var decodeInfo = ScaledDecodeInfo(codec, info);
+        if ((long)decodeInfo.Width * decodeInfo.Height > MaxDecodedPixels)
+        {
+            throw new InvalidOperationException(TooManyPixelsMessage);
+        }
+
+        var decoded = new SKBitmap(decodeInfo.Width, decodeInfo.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
         var result = codec.GetPixels(decoded.Info, decoded.GetPixels());
         if (result != SKCodecResult.Success && result != SKCodecResult.IncompleteInput)
         {
@@ -132,6 +206,26 @@ public static class PhotoShrink
         }
 
         return ApplyEncodedOrigin(decoded, codec.EncodedOrigin);
+    }
+
+    /// <summary>
+    /// Smallest size the codec can decode straight to that is still at least <see cref="MaxLongEdge"/> on the long
+    /// edge. JPEG and WebP can do 1/2, 1/4 and 1/8, which skips most of the work and memory of a full decode.
+    /// </summary>
+    internal static SKImageInfo ScaledDecodeInfo(SKCodec codec, SKImageInfo info)
+    {
+        var longEdge = Math.Max(info.Width, info.Height);
+        if (longEdge > MaxLongEdge)
+        {
+            var scaled = codec.GetScaledDimensions(MaxLongEdge / (float)longEdge);
+            if (scaled.Width > 0 && scaled.Height > 0
+                && Math.Max(scaled.Width, scaled.Height) >= MaxLongEdge)
+            {
+                return new SKImageInfo(scaled.Width, scaled.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            }
+        }
+
+        return new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
     }
 
     internal static SKBitmap ApplyEncodedOrigin(SKBitmap source, SKEncodedOrigin origin)
