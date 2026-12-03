@@ -57,7 +57,7 @@ public static class StaffEndpoints
         var branchId = await branches.ResolveOpsAsync(http, cancellationToken);
         var staff = await db.Staff.AsNoTracking()
             .Include(s => s.Profile)
-            .Where(s => s.BranchId == branchId && s.Active)
+            .Where(s => s.BranchId == branchId && s.Active && !s.IsHidden)
             .OrderBy(s => s.Profile.DisplayName)
             .ToListAsync(cancellationToken);
         var staffIds = staff.Select(s => s.Id).ToList();
@@ -110,7 +110,7 @@ public static class StaffEndpoints
     private static async Task<IResult> ListStaff(HttpContext http, BranchResolver branches, IHrDb db, CancellationToken cancellationToken)
     {
         var actor = http.GetStaff();
-        var query = db.Staff.AsNoTracking().Include(s => s.Profile).Include(s => s.Branch).AsQueryable();
+        var query = db.Staff.AsNoTracking().Visible().Include(s => s.Profile).Include(s => s.Branch).AsQueryable();
         if (actor is not null && HrRoles.SeesOnlySelfInStaffList(actor.Role))
         {
             query = query.Where(s => s.Id == actor.Id);
@@ -296,7 +296,7 @@ public static class StaffEndpoints
         var actor = http.GetStaff();
         var staff = await db.Staff.Include(s => s.Profile).Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null)
+        if (staff is null || staff.IsHiddenFrom(actor))
         {
             return Results.NotFound();
         }
@@ -437,7 +437,7 @@ public static class StaffEndpoints
         var actor = http.GetStaff();
         var staff = await db.Staff.Include(s => s.Profile).Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null)
+        if (staff is null || staff.IsHiddenFrom(actor))
         {
             return Results.NotFound();
         }

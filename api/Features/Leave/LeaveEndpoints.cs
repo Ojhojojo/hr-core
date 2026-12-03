@@ -1144,7 +1144,7 @@ public static class LeaveEndpoints
     }
 
     private static IQueryable<Domain.Staff> OnShop(IHrDb db, Guid branchId) =>
-        db.Staff.AsNoTracking().Where(s => s.BranchId == branchId);
+        db.Staff.AsNoTracking().Where(s => s.BranchId == branchId && !s.IsHidden);
 
     private static async Task<Guid?> FindOnShopAsync(
         Guid staffId,

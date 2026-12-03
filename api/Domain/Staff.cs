@@ -11,6 +11,12 @@ public sealed partial class Staff
     public Branch? Branch { get; set; }
     public StaffRole Role { get; set; }
     public bool Active { get; set; } = true;
+    /// <summary>
+    /// Platform support account (IT). Behaves as an Owner but is left out of staff lists, the directory,
+    /// payroll and headcount, and cannot be edited from the staff screens. Never set from a request;
+    /// it is created by a database script only.
+    /// </summary>
+    public bool IsHidden { get; set; }
     public PayBasis? PayBasis { get; set; }
     public decimal? RatePhp { get; set; }
     public decimal? OtAfterHoursPerDay { get; set; }

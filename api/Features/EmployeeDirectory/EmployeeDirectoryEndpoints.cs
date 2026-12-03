@@ -55,7 +55,7 @@ public static class EmployeeDirectoryEndpoints
         var scoped = db.Staff.AsNoTracking()
             .Include(s => s.Profile)
             .Include(s => s.Branch)
-            .Where(s => s.BranchId == branchId);
+            .Where(s => s.BranchId == branchId && !s.IsHidden);
 
         var headcount = await scoped.CountAsync(s => s.Active, cancellationToken);
         var query = scoped;
@@ -142,7 +142,7 @@ public static class EmployeeDirectoryEndpoints
             .Include(s => s.Profile)
             .Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null || staff.BranchId != branchId)
+        if (staff is null || staff.IsHidden || staff.BranchId != branchId)
         {
             return Results.NotFound();
         }
@@ -295,7 +295,7 @@ public static class EmployeeDirectoryEndpoints
         var branchId = await branches.ResolveOpsAsync(http, cancellationToken);
         var staff = await db.Staff.Include(s => s.Profile).Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null || staff.BranchId != branchId)
+        if (staff is null || staff.IsHidden || staff.BranchId != branchId)
         {
             return Results.NotFound();
         }
