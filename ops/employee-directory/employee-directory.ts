@@ -385,7 +385,7 @@ export class EmployeeDirectoryPage {
     });
     ref.afterClosed().subscribe((saved) => {
       if (saved) {
-        this.toast.success('Person saved.');
+        this.toast.success(typeof saved === 'string' ? saved : 'Person saved.');
         this.reload();
       }
     });

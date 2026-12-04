@@ -626,7 +626,8 @@ public static class StaffEndpoints
         string? emergencyContactName = null,
         string? emergencyContactPhone = null,
         HrChangeLogService? hr = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool sendInvite = true)
     {
         var emergencyName = BlankToNull(emergencyContactName);
         var emergencyPhone = BlankToNull(emergencyContactPhone);
@@ -728,8 +729,12 @@ public static class StaffEndpoints
         await StaffAudit.SyncRateHistoryAsync(db, staff, actor?.Id, payEdited: true, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        var inviteResult = await invite.InviteAsync(normalized, profile.DisplayName, cancellationToken);
-        if (!string.IsNullOrWhiteSpace(inviteResult.AuthUserId)
+        // Not inviting leaves no auth user and no email record; Admin > Team > Resend invite sends later.
+        var inviteResult = sendInvite
+            ? await invite.InviteAsync(normalized, profile.DisplayName, cancellationToken)
+            : null;
+        if (inviteResult is not null
+            && !string.IsNullOrWhiteSpace(inviteResult.AuthUserId)
             && (string.IsNullOrWhiteSpace(profile.AuthUserId)
                 || !string.Equals(profile.AuthUserId, inviteResult.AuthUserId, StringComparison.Ordinal)))
         {
@@ -743,7 +748,7 @@ public static class StaffEndpoints
             await db.Entry(staff).Reference(s => s.Branch).LoadAsync(cancellationToken);
         }
 
-        return new StaffPersistResult(null, staff, inviteResult.EmailSent, inviteResult.Note);
+        return new StaffPersistResult(null, staff, inviteResult?.EmailSent, inviteResult?.Note, inviteResult);
     }
 
     private static string? BlankToNull(string? value)
@@ -1010,7 +1015,8 @@ public static class StaffEndpoints
         IResult? Error,
         Domain.Staff? Staff,
         bool? InviteSent,
-        string? InviteNote);
+        string? InviteNote,
+        StaffInviteResult? Invite = null);
 
     /// <summary>
     /// Auditable staff values. Null means "no previous value" (a create), so every field the

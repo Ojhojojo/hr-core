@@ -20,6 +20,7 @@ import {
   TIN_FORMAT_HINT,
   BannerComponent,
   DialogComponent,
+  OpsConfirmService,
   OpsDateModule,
 } from '@hr-host';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -30,6 +31,7 @@ import {
   EmployeeDirectoryApi,
   EmploymentDocType,
   PayBasis,
+  addPersonSavedMessage,
 } from './employee-directory.api';
 import { mustClockAfterBasisChange, mustClockDefault } from './must-clock';
 import { personFieldError } from './person-validation';
@@ -583,8 +585,9 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
 export class DirectoryPersonDialog {
   protected readonly tinFormatHint = TIN_FORMAT_HINT;
   protected readonly data = inject<DirectoryPersonDialogData>(MAT_DIALOG_DATA);
-  private readonly ref = inject(MatDialogRef<DirectoryPersonDialog, boolean>);
+  private readonly ref = inject(MatDialogRef<DirectoryPersonDialog, boolean | string>);
   private readonly api = inject(EmployeeDirectoryApi);
+  private readonly confirm = inject(OpsConfirmService);
 
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -827,8 +830,7 @@ export class DirectoryPersonDialog {
         return;
       }
       const allShops = this.role === 'owner' && this.branchId === '' && this.data.shops.length > 0;
-      this.api
-        .create({
+      const body = {
           email,
           displayName,
           role: this.role,
@@ -860,16 +862,34 @@ export class DirectoryPersonDialog {
                   : {}),
               }
             : {}),
+      };
+      // Like saving a quote: ask before emailing. Nothing is emailed unless the box is ticked.
+      this.saving.set(false);
+      this.confirm
+        .confirm({
+          title: 'Add person?',
+          message: `Saves ${displayName} to the directory.`,
+          confirmLabel: 'Add person',
+          checkboxLabel: `Email the invite to ${email}`,
+          checkboxHint:
+            'Leave unchecked to save without an invite. You can send it later from Admin → Team → Resend invite.',
+          checkboxDefault: false,
         })
-        .subscribe({
-          next: () => {
-            this.saving.set(false);
-            this.ref.close(true);
-          },
-          error: (err: unknown) => {
-            this.error.set(apiErrorMessage(err));
-            this.saving.set(false);
-          },
+        .subscribe((result) => {
+          if (!result.confirmed) {
+            return;
+          }
+          this.saving.set(true);
+          this.api.create({ ...body, sendInvite: result.checked === true }).subscribe({
+            next: (card) => {
+              this.saving.set(false);
+              this.ref.close(addPersonSavedMessage(card, email));
+            },
+            error: (err: unknown) => {
+              this.error.set(apiErrorMessage(err));
+              this.saving.set(false);
+            },
+          });
         });
       return;
     }
