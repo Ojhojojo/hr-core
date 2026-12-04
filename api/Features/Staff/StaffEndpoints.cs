@@ -204,7 +204,7 @@ public static class StaffEndpoints
             actor, request.AppFields,
             request.MustClock,
             request.Mobile, request.HireDate, request.EmergencyContactName, request.EmergencyContactPhone,
-            hr, cancellationToken), actor);
+            hr: hr, cancellationToken: cancellationToken), actor);
     }
 
     private static async Task<IResult> CreateShopOwner(
@@ -625,9 +625,9 @@ public static class StaffEndpoints
         DateOnly? hireDate = null,
         string? emergencyContactName = null,
         string? emergencyContactPhone = null,
+        bool sendInvite = true,
         HrChangeLogService? hr = null,
-        CancellationToken cancellationToken = default,
-        bool sendInvite = true)
+        CancellationToken cancellationToken = default)
     {
         var emergencyName = BlankToNull(emergencyContactName);
         var emergencyPhone = BlankToNull(emergencyContactPhone);
