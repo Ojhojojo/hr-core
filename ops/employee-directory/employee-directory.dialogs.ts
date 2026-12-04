@@ -831,37 +831,37 @@ export class DirectoryPersonDialog {
       }
       const allShops = this.role === 'owner' && this.branchId === '' && this.data.shops.length > 0;
       const body = {
-          email,
-          displayName,
-          role: this.role,
-          hireDate: this.hireDate,
-          mobile: this.mobile.trim() || null,
-          emergencyContactName: this.emergencyName.trim() || null,
-          emergencyContactPhone: this.emergencyPhone.trim() || null,
-          position: this.position.trim() || null,
-          department: this.department.trim() || null,
-          employeeNo: this.employeeNo.trim() || null,
-          tin: this.tin.trim() || null,
-          sss: this.sss.trim() || null,
-          philHealth: this.philHealth.trim() || null,
-          pagIbig: this.pagIbig.trim() || null,
-          ...(allShops ? { allShops: true } : {}),
-          ...(this.branchId && !allShops ? { branchId: this.branchId } : {}),
-          ...(this.data.isOwner
-            ? {
-                subrole: this.subrole ?? null,
-                canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
-                canOpenLoaPdf: this.canOpenLoaPdf,
-                canSeeLoaPesos: this.canSeeLoaPesos,
-                mustClock: this.role === 'owner' ? false : this.mustClock,
-                ...(this.payBasis
-                  ? {
-                      payBasis: this.payBasis,
-                      ratePhp: rate,
-                    }
-                  : {}),
-              }
-            : {}),
+        email,
+        displayName,
+        role: this.role,
+        hireDate: this.hireDate,
+        mobile: this.mobile.trim() || null,
+        emergencyContactName: this.emergencyName.trim() || null,
+        emergencyContactPhone: this.emergencyPhone.trim() || null,
+        position: this.position.trim() || null,
+        department: this.department.trim() || null,
+        employeeNo: this.employeeNo.trim() || null,
+        tin: this.tin.trim() || null,
+        sss: this.sss.trim() || null,
+        philHealth: this.philHealth.trim() || null,
+        pagIbig: this.pagIbig.trim() || null,
+        ...(allShops ? { allShops: true } : {}),
+        ...(this.branchId && !allShops ? { branchId: this.branchId } : {}),
+        ...(this.data.isOwner
+          ? {
+              subrole: this.subrole ?? null,
+              canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
+              canOpenLoaPdf: this.canOpenLoaPdf,
+              canSeeLoaPesos: this.canSeeLoaPesos,
+              mustClock: this.role === 'owner' ? false : this.mustClock,
+              ...(this.payBasis
+                ? {
+                    payBasis: this.payBasis,
+                    ratePhp: rate,
+                  }
+                : {}),
+            }
+          : {}),
       };
       // Like saving a quote: ask before emailing. Nothing is emailed unless the box is ticked.
       this.saving.set(false);
