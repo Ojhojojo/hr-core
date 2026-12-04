@@ -44,6 +44,23 @@ export interface EmployeeCard {
   ratePhp?: number | null;
   /** Only present on the response to a deactivation. */
   deactivation?: DeactivationSummary | null;
+  /** Only present on the response to Add person: what happened to the invite. */
+  inviteStatus?: 'not_sent' | 'sent' | 'queued' | 'failed';
+  inviteNote?: string | null;
+}
+
+/** The message shown after Add person saves, saying plainly whether an invite went out. */
+export function addPersonSavedMessage(card: EmployeeCard, email: string): string {
+  switch (card.inviteStatus) {
+    case 'sent':
+      return `Person saved. Invite sent to ${email}.`;
+    case 'queued':
+      return `Person saved. Invite queued for ${email}; it sends when the daily email limit allows.`;
+    case 'failed':
+      return `Person saved. Invite not sent${card.inviteNote ? `: ${card.inviteNote}` : '.'}`;
+    default:
+      return 'Person saved. Invite not sent.';
+  }
 }
 
 /** What deactivation did besides flipping the flag (5.4). */
@@ -156,6 +173,8 @@ export interface CreateEmployee {
   mustClock?: boolean | null;
   payBasis?: PayBasis | null;
   ratePhp?: number | null;
+  /** Send the ops-access invite with the save. The server sends nothing unless this is true. */
+  sendInvite?: boolean;
 }
 
 export interface UpdateEmployee {

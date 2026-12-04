@@ -20,6 +20,7 @@ import {
   TIN_FORMAT_HINT,
   BannerComponent,
   DialogComponent,
+  OpsConfirmService,
   OpsDateModule,
 } from '@hr-host';
 import { MatOption, MatSelect } from '@angular/material/select';
@@ -30,6 +31,7 @@ import {
   EmployeeDirectoryApi,
   EmploymentDocType,
   PayBasis,
+  addPersonSavedMessage,
 } from './employee-directory.api';
 import { mustClockAfterBasisChange, mustClockDefault } from './must-clock';
 import { personFieldError } from './person-validation';
@@ -583,8 +585,9 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
 export class DirectoryPersonDialog {
   protected readonly tinFormatHint = TIN_FORMAT_HINT;
   protected readonly data = inject<DirectoryPersonDialogData>(MAT_DIALOG_DATA);
-  private readonly ref = inject(MatDialogRef<DirectoryPersonDialog, boolean>);
+  private readonly ref = inject(MatDialogRef<DirectoryPersonDialog, boolean | string>);
   private readonly api = inject(EmployeeDirectoryApi);
+  private readonly confirm = inject(OpsConfirmService);
 
   protected readonly saving = signal(false);
   protected readonly error = signal('');
@@ -827,49 +830,66 @@ export class DirectoryPersonDialog {
         return;
       }
       const allShops = this.role === 'owner' && this.branchId === '' && this.data.shops.length > 0;
-      this.api
-        .create({
-          email,
-          displayName,
-          role: this.role,
-          hireDate: this.hireDate,
-          mobile: this.mobile.trim() || null,
-          emergencyContactName: this.emergencyName.trim() || null,
-          emergencyContactPhone: this.emergencyPhone.trim() || null,
-          position: this.position.trim() || null,
-          department: this.department.trim() || null,
-          employeeNo: this.employeeNo.trim() || null,
-          tin: this.tin.trim() || null,
-          sss: this.sss.trim() || null,
-          philHealth: this.philHealth.trim() || null,
-          pagIbig: this.pagIbig.trim() || null,
-          ...(allShops ? { allShops: true } : {}),
-          ...(this.branchId && !allShops ? { branchId: this.branchId } : {}),
-          ...(this.data.isOwner
-            ? {
-                subrole: this.subrole ?? null,
-                canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
-                canOpenLoaPdf: this.canOpenLoaPdf,
-                canSeeLoaPesos: this.canSeeLoaPesos,
-                mustClock: this.role === 'owner' ? false : this.mustClock,
-                ...(this.payBasis
-                  ? {
-                      payBasis: this.payBasis,
-                      ratePhp: rate,
-                    }
-                  : {}),
-              }
-            : {}),
+      const body = {
+        email,
+        displayName,
+        role: this.role,
+        hireDate: this.hireDate,
+        mobile: this.mobile.trim() || null,
+        emergencyContactName: this.emergencyName.trim() || null,
+        emergencyContactPhone: this.emergencyPhone.trim() || null,
+        position: this.position.trim() || null,
+        department: this.department.trim() || null,
+        employeeNo: this.employeeNo.trim() || null,
+        tin: this.tin.trim() || null,
+        sss: this.sss.trim() || null,
+        philHealth: this.philHealth.trim() || null,
+        pagIbig: this.pagIbig.trim() || null,
+        ...(allShops ? { allShops: true } : {}),
+        ...(this.branchId && !allShops ? { branchId: this.branchId } : {}),
+        ...(this.data.isOwner
+          ? {
+              subrole: this.subrole ?? null,
+              canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
+              canOpenLoaPdf: this.canOpenLoaPdf,
+              canSeeLoaPesos: this.canSeeLoaPesos,
+              mustClock: this.role === 'owner' ? false : this.mustClock,
+              ...(this.payBasis
+                ? {
+                    payBasis: this.payBasis,
+                    ratePhp: rate,
+                  }
+                : {}),
+            }
+          : {}),
+      };
+      // Like saving a quote: ask before emailing. Nothing is emailed unless the box is ticked.
+      this.saving.set(false);
+      this.confirm
+        .confirm({
+          title: 'Add person?',
+          message: `Saves ${displayName} to the directory.`,
+          confirmLabel: 'Add person',
+          checkboxLabel: `Email the invite to ${email}`,
+          checkboxHint:
+            'Leave unchecked to save without an invite. You can send it later from Admin → Team → Resend invite.',
+          checkboxDefault: false,
         })
-        .subscribe({
-          next: () => {
-            this.saving.set(false);
-            this.ref.close(true);
-          },
-          error: (err: unknown) => {
-            this.error.set(apiErrorMessage(err));
-            this.saving.set(false);
-          },
+        .subscribe((result) => {
+          if (!result.confirmed) {
+            return;
+          }
+          this.saving.set(true);
+          this.api.create({ ...body, sendInvite: result.checked === true }).subscribe({
+            next: (card) => {
+              this.saving.set(false);
+              this.ref.close(addPersonSavedMessage(card, email));
+            },
+            error: (err: unknown) => {
+              this.error.set(apiErrorMessage(err));
+              this.saving.set(false);
+            },
+          });
         });
       return;
     }

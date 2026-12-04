@@ -229,7 +229,8 @@ public static class EmployeeDirectoryEndpoints
             hireDate: request.HireDate,
             emergencyContactName: request.EmergencyContactName,
             emergencyContactPhone: request.EmergencyContactPhone,
-            hr: hr);
+            hr: hr,
+            sendInvite: request.SendInvite == true);
         if (persisted.Error is not null)
         {
             return persisted.Error;
@@ -267,8 +268,22 @@ public static class EmployeeDirectoryEndpoints
         var onLeave = await IsOnLeaveTodayAsync(db, staff.Id, cancellationToken);
         return Results.Created(
             $"/api/employee-directory/{staff.Id}",
-            ToCard(staff, onLeave, revealPayAndAccess: actor?.Role == StaffRole.Owner));
+            ToCard(staff, onLeave, revealPayAndAccess: actor?.Role == StaffRole.Owner) with
+            {
+                InviteStatus = InviteStatusOf(persisted.Invite),
+                InviteNote = persisted.Invite?.Note
+            });
     }
+
+    /// <summary>What happened to the invite on Add person: not_sent (not asked for), sent, queued, or failed.</summary>
+    internal static string InviteStatusOf(StaffInviteResult? invite) =>
+        invite switch
+        {
+            null => "not_sent",
+            { EmailSent: false } => "failed",
+            { Queued: true } => "queued",
+            _ => "sent"
+        };
 
     private static async Task<IResult> Update(
         Guid id,
@@ -1019,7 +1034,11 @@ public sealed record EmployeeDirectoryCard(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     decimal? RatePhp = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    DeactivationSummary? Deactivation = null)
+    DeactivationSummary? Deactivation = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? InviteStatus = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    string? InviteNote = null)
 {
     /// <summary>
     /// The app's own access flags (see <see cref="StaffAccessFlags"/>), written as top-level fields.
@@ -1050,6 +1069,9 @@ public sealed class CreateEmployeeDirectoryRequest
     public bool? MustClock { get; set; }
     public PayBasis? PayBasis { get; set; }
     public decimal? RatePhp { get; set; }
+
+    /// <summary>Send the ops-access invite when the person is saved. Off unless true; Resend invite sends it later.</summary>
+    public bool? SendInvite { get; set; }
 
     /// <summary>The app's own access flags (see <see cref="StaffAccessFlags"/>), sent as top-level fields.</summary>
     [JsonExtensionData]
