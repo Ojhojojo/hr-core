@@ -839,7 +839,10 @@ export class DirectoryPersonDialog {
         this.saving.set(false);
         return;
       }
-      const addError = personFieldError({ email: email || undefined, tin: isSubjectOwner ? '' : this.tin });
+      const addError = personFieldError({
+        email: email || undefined,
+        tin: isSubjectOwner ? '' : this.tin,
+      });
       if (addError) {
         this.error.set(addError);
         this.saving.set(false);
@@ -972,73 +975,73 @@ export class DirectoryPersonDialog {
 
     const submitUpdate = (sendInvite: boolean) =>
       this.api
-      .update(person.id, {
-        displayName,
-        ...(emailChanged ? { email: newEmail, sendInvite } : {}),
-        mobile: this.mobile.trim(),
-        ...(isSubjectOwner
-          ? {}
-          : {
-              hireDate: this.hireDate || null,
-              emergencyContactName: this.emergencyName.trim(),
-              emergencyContactPhone: this.emergencyPhone.trim(),
-              position: this.position.trim(),
-              department: this.department.trim(),
-              employeeNo: this.employeeNo.trim(),
-              tin: this.tin.trim(),
-              sss: this.sss.trim(),
-              philHealth: this.philHealth.trim(),
-              pagIbig: this.pagIbig.trim(),
-              registeredAddress: this.registeredAddress.trim(),
-              zipCode: this.zipCode.trim(),
-              birthDate: this.birthDate || null,
-              clearBirthDate: !this.birthDate,
-              restDays: [...this.restDays].sort((left, right) => left - right),
-              ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
-            }),
-        ...(this.data.isOwner
-          ? {
-              role: this.role,
-              ...(isSubjectOwner
-                ? {}
-                : {
-                    separationDate: this.separationDate || null,
-                    separationReason: this.separationReason.trim(),
-                  }),
-              ...(accessDirty
-                ? {
-                    branchId: isSubjectOwner && !this.branchId ? null : this.branchId || null,
-                    clearHomeBranch: isSubjectOwner && !this.branchId,
-                    subrole: this.subrole ?? null,
-                    canCanvassAndPaySuppliers: isSubjectOwner
-                      ? true
-                      : this.canCanvassAndPaySuppliers,
-                    canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
-                    canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
-                    mustClock: isSubjectOwner ? false : this.mustClock,
-                  }
-                : {}),
-              ...(payDirty
-                ? {
-                    payBasis: this.payBasis,
-                    ratePhp: rate,
-                    clearPayBasis: !this.payBasis,
-                    clearRate: rate == null,
-                  }
-                : {}),
-            }
-          : {}),
-      })
-      .subscribe({
-        next: (card) => {
-          this.saving.set(false);
-          this.ref.close(emailChanged ? addPersonSavedMessage(card, newEmail) : true);
-        },
-        error: (err: unknown) => {
-          this.error.set(apiErrorMessage(err));
-          this.saving.set(false);
-        },
-      });
+        .update(person.id, {
+          displayName,
+          ...(emailChanged ? { email: newEmail, sendInvite } : {}),
+          mobile: this.mobile.trim(),
+          ...(isSubjectOwner
+            ? {}
+            : {
+                hireDate: this.hireDate || null,
+                emergencyContactName: this.emergencyName.trim(),
+                emergencyContactPhone: this.emergencyPhone.trim(),
+                position: this.position.trim(),
+                department: this.department.trim(),
+                employeeNo: this.employeeNo.trim(),
+                tin: this.tin.trim(),
+                sss: this.sss.trim(),
+                philHealth: this.philHealth.trim(),
+                pagIbig: this.pagIbig.trim(),
+                registeredAddress: this.registeredAddress.trim(),
+                zipCode: this.zipCode.trim(),
+                birthDate: this.birthDate || null,
+                clearBirthDate: !this.birthDate,
+                restDays: [...this.restDays].sort((left, right) => left - right),
+                ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
+              }),
+          ...(this.data.isOwner
+            ? {
+                role: this.role,
+                ...(isSubjectOwner
+                  ? {}
+                  : {
+                      separationDate: this.separationDate || null,
+                      separationReason: this.separationReason.trim(),
+                    }),
+                ...(accessDirty
+                  ? {
+                      branchId: isSubjectOwner && !this.branchId ? null : this.branchId || null,
+                      clearHomeBranch: isSubjectOwner && !this.branchId,
+                      subrole: this.subrole ?? null,
+                      canCanvassAndPaySuppliers: isSubjectOwner
+                        ? true
+                        : this.canCanvassAndPaySuppliers,
+                      canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
+                      canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
+                      mustClock: isSubjectOwner ? false : this.mustClock,
+                    }
+                  : {}),
+                ...(payDirty
+                  ? {
+                      payBasis: this.payBasis,
+                      ratePhp: rate,
+                      clearPayBasis: !this.payBasis,
+                      clearRate: rate == null,
+                    }
+                  : {}),
+              }
+            : {}),
+        })
+        .subscribe({
+          next: (card) => {
+            this.saving.set(false);
+            this.ref.close(emailChanged ? addPersonSavedMessage(card, newEmail) : true);
+          },
+          error: (err: unknown) => {
+            this.error.set(apiErrorMessage(err));
+            this.saving.set(false);
+          },
+        });
 
     if (!emailChanged) {
       submitUpdate(false);
