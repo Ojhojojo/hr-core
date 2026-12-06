@@ -309,7 +309,8 @@ public sealed partial class PayrollService
         SaveStaffAllowanceRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         if (!TryNormalizeAllowance(
                 request.Name,
@@ -331,6 +332,11 @@ public sealed partial class PayrollService
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
             return AllowanceWriteResult.NotFound();
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return AllowanceWriteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         var row = new StaffAllowance
@@ -367,7 +373,8 @@ public sealed partial class PayrollService
         UpdateStaffAllowanceRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         if (!TryNormalizeAllowance(
                 request.Name,
@@ -397,6 +404,11 @@ public sealed partial class PayrollService
             return AllowanceWriteResult.NotFound();
         }
 
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return AllowanceWriteResult.Forbidden(OwnerPayrollForbiddenMessage);
+        }
+
         var before = AllowanceLogValue(row.Name, row.Amount);
         row.Name = name;
         row.Amount = amount;
@@ -418,24 +430,30 @@ public sealed partial class PayrollService
         return AllowanceWriteResult.Ok(ToAllowanceDto(row));
     }
 
-    public async Task<bool> DeleteAllowanceAsync(
+    public async Task<AllowanceDeleteResult> DeleteAllowanceAsync(
         IReadOnlyList<Branch> shops,
         Guid id,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var row = await db.StaffAllowances.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (row is null)
         {
-            return false;
+            return AllowanceDeleteResult.NotFound();
         }
 
         var staff = await db.Staff.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == row.StaffId, cancellationToken);
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
-            return false;
+            return AllowanceDeleteResult.NotFound();
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return AllowanceDeleteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         var before = AllowanceLogValue(row.Name, row.Amount);
@@ -449,7 +467,7 @@ public sealed partial class PayrollService
             refType: "allowance",
             refId: row.Id);
         await db.SaveChangesAsync(cancellationToken);
-        return true;
+        return AllowanceDeleteResult.Ok();
     }
 
     private static bool TryNormalizeAllowance(

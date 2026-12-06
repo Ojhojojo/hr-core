@@ -390,12 +390,18 @@ public sealed partial class PayrollService(IHrDb db, HrCoreOptions? options = nu
             UnpaidBonuses: await LoadUnpaidBonusesAsync(staffIds, cancellationToken));
     }
 
+    internal const string OwnerPayrollForbiddenMessage = "You cannot change an owner's payroll.";
+
+    internal static bool IsOwnerMutationForbidden(StaffRole? actorRole, HrCore.Domain.Staff staff) =>
+        staff.Role == StaffRole.Owner && actorRole is not null && actorRole != StaffRole.Owner;
+
     public async Task<PayrollDeductionSaveResult> SaveDeductionsAsync(
         IReadOnlyList<Branch> shops,
         SavePayrollDeductionsRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var (start, end, _, _) = ResolvePeriod(request.From, request.To);
         var sss = RoundMoney(request.Sss);
@@ -409,6 +415,11 @@ public sealed partial class PayrollService(IHrDb db, HrCoreOptions? options = nu
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
             return PayrollDeductionSaveResult.NotFound();
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return PayrollDeductionSaveResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         if (await PayrollRunService.IsPeriodLockedAsync(db, staff.Id, start, end, cancellationToken))

@@ -5,7 +5,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthMe, AuthService, OpsConfirmService } from '@hr-host';
@@ -436,5 +436,88 @@ describe('Employee directory', () => {
       hireDate: null,
       branchId: null,
     });
+  });
+
+  it('does not open edit dialog for an owner via ?edit=<id> when viewer is admin', async () => {
+    const ownerPerson: EmployeeCard = {
+      ...activePerson,
+      id: 'p-owner',
+      role: 'owner',
+      displayName: 'Boss Owner',
+      branchId: null,
+    };
+
+    await TestBed.configureTestingModule({
+      imports: [EmployeeDirectoryPage],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { me: signal(me('admin')) } },
+        { provide: Router, useValue: { navigate: vi.fn() } },
+        {
+          provide: ActivatedRoute,
+          useValue: {
+            snapshot: { queryParamMap: convertToParamMap({ edit: 'p-owner' }) },
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EmployeeDirectoryPage);
+    fixture.detectChanges();
+
+    http
+      .expectOne((req) => req.url.includes('/api/employee-directory'))
+      .flush({ headcount: 0, items: [ownerPerson], configHealth: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.querySelector('form#directory-person')).toBeNull();
+    const page = fixture.componentInstance as unknown as {
+      canEditPerson: (p: EmployeeCard) => boolean;
+      canDeactivatePerson: (p: EmployeeCard) => boolean;
+    };
+    expect(page.canEditPerson(ownerPerson)).toBe(false);
+    expect(page.canDeactivatePerson(ownerPerson)).toBe(false);
+  });
+
+  it('prevents shop-scoped owner from editing or deactivating an All-shops owner', async () => {
+    const allShopsOwner: EmployeeCard = {
+      ...activePerson,
+      id: 'p-hq-owner',
+      role: 'owner',
+      displayName: 'HQ Owner',
+      branchId: null,
+    };
+    const { fixture } = await mount('owner', [allShopsOwner]);
+    const page = fixture.componentInstance as unknown as {
+      canEditPerson: (p: EmployeeCard) => boolean;
+      canDeactivatePerson: (p: EmployeeCard) => boolean;
+    };
+    expect(page.canEditPerson(allShopsOwner)).toBe(false);
+    expect(page.canDeactivatePerson(allShopsOwner)).toBe(false);
+  });
+
+  it('DirectoryPersonDialog hides Owner access choice when data.isOwner is false', async () => {
+    const { fixture } = await mount('admin', [activePerson]);
+    const dialog = TestBed.inject(MatDialog);
+    const ref = dialog.open(DirectoryPersonDialog, {
+      data: {
+        mode: 'edit',
+        person: activePerson,
+        isOwner: false,
+        shops: [{ id: 'branch-1', name: 'Roosevelt Main', kind: 'owned' }],
+      },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const dlg = ref.componentInstance as unknown as {
+      accessOptions: () => readonly { role: string }[];
+    };
+    expect(dlg.accessOptions().some((opt) => opt.role === 'owner')).toBe(false);
   });
 });

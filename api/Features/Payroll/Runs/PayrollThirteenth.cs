@@ -33,19 +33,25 @@ public sealed partial class PayrollService
         return new ThirteenthMonthResponse(year, rows, rows.Sum(r => r.ThirteenthMonth));
     }
 
-    public async Task<ThirteenthMonthRowDto?> SaveThirteenthOverrideAsync(
+    public async Task<(ThirteenthMonthRowDto? Row, string? Error, int Status)> SaveThirteenthOverrideAsync(
         IReadOnlyList<Branch> shops,
         Guid staffId,
         int year,
         decimal basicEarnedOverride,
         Guid? updatedByStaffId,
         bool includeUnscopedOwners,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var staff = await FindStaffForThirteenthAsync(staffId, cancellationToken);
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
-            return null;
+            return (null, null, StatusCodes.Status404NotFound);
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return (null, OwnerPayrollForbiddenMessage, StatusCodes.Status403Forbidden);
         }
 
         var amount = RoundMoney(basicEarnedOverride);
@@ -68,20 +74,26 @@ public sealed partial class PayrollService
         await db.SaveChangesAsync(cancellationToken);
 
         var auto = await AutoBasicForAsync(staff, year, cancellationToken);
-        return ToThirteenthRow(staff, auto, existing);
+        return (ToThirteenthRow(staff, auto, existing), null, StatusCodes.Status200OK);
     }
 
-    public async Task<ThirteenthMonthRowDto?> ClearThirteenthOverrideAsync(
+    public async Task<(ThirteenthMonthRowDto? Row, string? Error, int Status)> ClearThirteenthOverrideAsync(
         IReadOnlyList<Branch> shops,
         Guid staffId,
         int year,
         bool includeUnscopedOwners,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var staff = await FindStaffForThirteenthAsync(staffId, cancellationToken);
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
-            return null;
+            return (null, null, StatusCodes.Status404NotFound);
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return (null, OwnerPayrollForbiddenMessage, StatusCodes.Status403Forbidden);
         }
 
         var existing = await db.PayrollThirteenthOverrides
@@ -93,7 +105,7 @@ public sealed partial class PayrollService
         }
 
         var auto = await AutoBasicForAsync(staff, year, cancellationToken);
-        return ToThirteenthRow(staff, auto, null);
+        return (ToThirteenthRow(staff, auto, null), null, StatusCodes.Status200OK);
     }
 
     public async Task<PayrollCsvFile> BuildThirteenthCsvAsync(

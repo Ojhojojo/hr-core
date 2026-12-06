@@ -115,6 +115,11 @@ public static class EmploymentDocumentEndpoints
             return Results.NotFound();
         }
 
+        if (onShop.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            return Forbidden("You cannot change an owner's documents.");
+        }
+
         if (!http.Request.HasFormContentType)
         {
             return Results.BadRequest(new { error = "Send a file as multipart form data." });
@@ -277,7 +282,7 @@ public static class EmploymentDocumentEndpoints
             return null;
         }
 
-        return new ShopStaff(branchId);
+        return new ShopStaff(branchId, staff.Role);
     }
 
     private static async Task<List<EmploymentDocumentResponse>> ListAsync(
@@ -346,7 +351,7 @@ public static class EmploymentDocumentEndpoints
     private static IResult Forbidden(string error) =>
         Results.Json(new { error }, statusCode: StatusCodes.Status403Forbidden);
 
-    private sealed record ShopStaff(Guid BranchId);
+    private sealed record ShopStaff(Guid BranchId, StaffRole Role);
 }
 
 public sealed record EmploymentDocumentResponse(

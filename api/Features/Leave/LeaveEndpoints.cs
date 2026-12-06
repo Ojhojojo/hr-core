@@ -621,6 +621,11 @@ public static class LeaveEndpoints
             return Results.NotFound();
         }
 
+        if (row.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            return Forbidden("You cannot decide an owner's leave.");
+        }
+
         if (row.StaffId == actor.Id)
         {
             return Forbidden("Someone else must decide your leave.");
@@ -758,6 +763,11 @@ public static class LeaveEndpoints
             return Results.NotFound();
         }
 
+        if (row.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            return Forbidden("You cannot decide an owner's leave.");
+        }
+
         if (row.Status is LeaveRequestStatus.Rejected or LeaveRequestStatus.Cancelled)
         {
             return Results.BadRequest(new { error = "This request can't be cancelled." });
@@ -776,6 +786,11 @@ public static class LeaveEndpoints
             if (!HrRoles.CanManageShopHr(actor))
             {
                 return Forbidden("You cannot cancel someone else's leave.");
+            }
+
+            if (row.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+            {
+                return Forbidden("You cannot cancel an owner's leave.");
             }
 
             if (row.Status == LeaveRequestStatus.Approved && reason is null)

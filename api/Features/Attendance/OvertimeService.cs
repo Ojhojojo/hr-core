@@ -194,10 +194,16 @@ public sealed class OvertimeService(IHrDb db, HrChangeLogService hr)
 
         var entry = await db.OvertimeEntries
             .Include(row => row.Branch)
+            .Include(row => row.Staff)
             .FirstOrDefaultAsync(row => row.Id == id, cancellationToken);
         if (entry is null || !InScope(actor, shops, entry))
         {
             throw new KeyNotFoundException("Overtime not found.");
+        }
+
+        if (entry.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            throw new AttendanceForbiddenException("You cannot decide an owner's overtime.");
         }
 
         if (actor.Role == StaffRole.Admin && !entry.Branch.AdminsCanApproveOt)

@@ -408,8 +408,14 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
-                var saved = await payroll.SaveThirteenthOverrideAsync(
-                    shops, body.StaffId, year, amount, http.GetStaff()?.Id, IncludeUnscopedOwners(http), ct);
+                var actor = http.GetStaff();
+                var (saved, error, status) = await payroll.SaveThirteenthOverrideAsync(
+                    shops, body.StaffId, year, amount, actor?.Id, IncludeUnscopedOwners(http), ct, actor?.Role);
+                if (error is not null)
+                {
+                    return Results.Json(new { error }, statusCode: status);
+                }
+
                 return saved is null
                     ? Results.NotFound(new { error = "That person is not on this 13th-month list." })
                     : Results.Ok(saved);
@@ -435,8 +441,13 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
-                var cleared = await payroll.ClearThirteenthOverrideAsync(
-                    shops, staffId, resolved, IncludeUnscopedOwners(http), ct);
+                var (cleared, clearError, status) = await payroll.ClearThirteenthOverrideAsync(
+                    shops, staffId, resolved, IncludeUnscopedOwners(http), ct, http.GetStaff()?.Role);
+                if (clearError is not null)
+                {
+                    return Results.Json(new { error = clearError }, statusCode: status);
+                }
+
                 return cleared is null
                     ? Results.NotFound(new { error = "That person is not on this 13th-month list." })
                     : Results.Ok(cleared);
@@ -662,13 +673,14 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.SaveDeductionsAsync(
-                    shops, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(
                         new { error = result.Error },
-                        statusCode: StatusCodes.Status409Conflict);
+                        statusCode: result.Status);
                 }
 
                 return result.Saved is null
@@ -689,12 +701,12 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
-                var (payslip, error) = await payroll.IssuePayslipAsync(
-                    shops, body, http.GetStaff()?.Id, IncludeUnscopedOwners(http), ct);
+                var actor = http.GetStaff();
+                var (payslip, error, status) = await payroll.IssuePayslipAsync(
+                    shops, body, actor?.Id, IncludeUnscopedOwners(http), ct, actor?.Role);
                 if (error is not null)
                 {
-                    return Results.Json(
-                        new { error }, statusCode: StatusCodes.Status400BadRequest);
+                    return Results.Json(new { error }, statusCode: status);
                 }
 
                 return payslip is null
@@ -1047,8 +1059,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.SaveOverrideAsync(
-                    shops, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.ErrorStatus);
@@ -1127,8 +1140,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.CreateAllowanceAsync(
-                    shops, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);
@@ -1152,8 +1166,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.UpdateAllowanceAsync(
-                    shops, id, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, id, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);
@@ -1176,9 +1191,15 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
-                var deleted = await payroll.DeleteAllowanceAsync(
-                    shops, id, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
-                return deleted
+                var actor = http.GetStaff();
+                var result = await payroll.DeleteAllowanceAsync(
+                    shops, id, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
+                if (result.Error is not null)
+                {
+                    return Results.Json(new { error = result.Error }, statusCode: result.Status);
+                }
+
+                return result.Deleted
                     ? Results.NoContent()
                     : Results.NotFound(new { error = "Allowance not found." });
             },
@@ -1233,8 +1254,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.CreateLoanAsync(
-                    shops, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);
@@ -1258,8 +1280,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.UpdateLoanAsync(
-                    shops, id, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, id, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);
@@ -1283,8 +1306,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.CancelLoanAsync(
-                    shops, id, body, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, id, body, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);
@@ -1307,8 +1331,9 @@ public static class PayrollEndpoints
             branches,
             async (shops, _, ct) =>
             {
+                var actor = http.GetStaff();
                 var result = await payroll.DeleteLoanAsync(
-                    shops, id, IncludeUnscopedOwners(http), http.GetStaff()?.Id, ct);
+                    shops, id, IncludeUnscopedOwners(http), actor?.Id, ct, actor?.Role);
                 if (result.Error is not null)
                 {
                     return Results.Json(new { error = result.Error }, statusCode: result.Status);

@@ -255,7 +255,9 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                     <mat-option value="admin">Admin</mat-option>
                     <mat-option value="technician">Technician</mat-option>
                     <mat-option value="sales">Sales</mat-option>
-                    <mat-option value="owner">Owner</mat-option>
+                    @if (data.isOwner) {
+                      <mat-option value="owner">Owner</mat-option>
+                    }
                   </mat-select>
                   <mat-hint>{{ roleHint(role) }}</mat-hint>
                 </mat-form-field>
@@ -708,7 +710,8 @@ export class DirectoryPersonDialog {
   }
 
   protected accessOptions(): readonly PickableAccessOption[] {
-    return pickableAccessOptions();
+    const options = pickableAccessOptions();
+    return this.data.isOwner ? options : options.filter((opt) => opt.role !== 'owner');
   }
 
   protected useFlattenedAccess(): boolean {
@@ -824,6 +827,11 @@ export class DirectoryPersonDialog {
     const rate = parseOptionalNumber(this.ratePhp);
 
     if (this.data.mode === 'add') {
+      if (!this.data.isOwner && this.role === 'owner') {
+        this.error.set('Only an owner can add an owner.');
+        this.saving.set(false);
+        return;
+      }
       const email = this.email.trim();
       const isSubjectOwner = this.role === 'owner';
       if (!email || (!isSubjectOwner && !this.hireDate)) {
@@ -912,7 +920,7 @@ export class DirectoryPersonDialog {
       return;
     }
 
-    if (!this.data.isOwner && person.role === 'owner') {
+    if (!this.data.isOwner && (person.role === 'owner' || this.role === 'owner')) {
       this.error.set("You cannot edit an owner's record.");
       this.saving.set(false);
       return;

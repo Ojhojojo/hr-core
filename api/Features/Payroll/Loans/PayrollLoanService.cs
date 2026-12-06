@@ -276,7 +276,8 @@ public sealed partial class PayrollService
         SaveStaffLoanRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         if (!TryNormalizeLoan(request.Kind, request.PerPeriodAmount, request.Note, out var kind, out var perPeriod, out var note, out var error))
         {
@@ -289,17 +290,21 @@ public sealed partial class PayrollService
             return LoanWriteResult.Bad("Principal must be greater than zero.");
         }
 
-        var staff = await db.Staff.AsNoTracking()
-            .FirstOrDefaultAsync(row => row.Id == request.StaffId, cancellationToken);
-        if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
+        var scope = await ResolveLoanTargetScopeAsync(shops, request.StaffId, includeUnscopedOwners, actorRole, cancellationToken);
+        if (scope == LoanTargetScope.NotFound)
         {
             return LoanWriteResult.NotFound();
+        }
+
+        if (scope == LoanTargetScope.Forbidden)
+        {
+            return LoanWriteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         var row = new StaffLoan
         {
             Id = Guid.NewGuid(),
-            StaffId = staff.Id,
+            StaffId = request.StaffId,
             Kind = kind,
             Principal = principal,
             PerPeriodAmount = perPeriod,
@@ -311,7 +316,7 @@ public sealed partial class PayrollService
         db.StaffLoans.Add(row);
         new HrChangeLogService(db).Record(
             actorStaffId,
-            staff.Id,
+            row.StaffId,
             HrChangeField.PayrollLoan,
             null,
             LoanLogValue(kind, principal, perPeriod, request.StartPeriod),
@@ -327,7 +332,8 @@ public sealed partial class PayrollService
         UpdateStaffLoanRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         if (!TryNormalizeLoan(request.Kind, request.PerPeriodAmount, request.Note, out var kind, out var perPeriod, out var note, out var error))
         {
@@ -335,9 +341,20 @@ public sealed partial class PayrollService
         }
 
         var row = await db.StaffLoans.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (row is null || !await StaffInScopeAsync(shops, row.StaffId, includeUnscopedOwners, cancellationToken))
+        if (row is null)
         {
             return LoanWriteResult.NotFound();
+        }
+
+        var scope = await ResolveLoanTargetScopeAsync(shops, row.StaffId, includeUnscopedOwners, actorRole, cancellationToken);
+        if (scope == LoanTargetScope.NotFound)
+        {
+            return LoanWriteResult.NotFound();
+        }
+
+        if (scope == LoanTargetScope.Forbidden)
+        {
+            return LoanWriteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         var before = LoanLogValue(row.Kind, row.Principal, row.PerPeriodAmount, row.StartPeriod);
@@ -386,7 +403,8 @@ public sealed partial class PayrollService
         CancelStaffLoanRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
         if (reason is null || reason.Length > 500)
@@ -395,9 +413,20 @@ public sealed partial class PayrollService
         }
 
         var row = await db.StaffLoans.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (row is null || !await StaffInScopeAsync(shops, row.StaffId, includeUnscopedOwners, cancellationToken))
+        if (row is null)
         {
             return LoanWriteResult.NotFound();
+        }
+
+        var scope = await ResolveLoanTargetScopeAsync(shops, row.StaffId, includeUnscopedOwners, actorRole, cancellationToken);
+        if (scope == LoanTargetScope.NotFound)
+        {
+            return LoanWriteResult.NotFound();
+        }
+
+        if (scope == LoanTargetScope.Forbidden)
+        {
+            return LoanWriteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         if (row.CancelledAtUtc is null)
@@ -425,12 +454,24 @@ public sealed partial class PayrollService
         Guid id,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var row = await db.StaffLoans.FirstOrDefaultAsync(item => item.Id == id, cancellationToken);
-        if (row is null || !await StaffInScopeAsync(shops, row.StaffId, includeUnscopedOwners, cancellationToken))
+        if (row is null)
         {
             return LoanDeleteResult.NotFound();
+        }
+
+        var scope = await ResolveLoanTargetScopeAsync(shops, row.StaffId, includeUnscopedOwners, actorRole, cancellationToken);
+        if (scope == LoanTargetScope.NotFound)
+        {
+            return LoanDeleteResult.NotFound();
+        }
+
+        if (scope == LoanTargetScope.Forbidden)
+        {
+            return LoanDeleteResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         var anyPayment = await db.StaffLoanPayments.AnyAsync(payment => payment.LoanId == row.Id, cancellationToken);
@@ -463,6 +504,32 @@ public sealed partial class PayrollService
         var staff = await db.Staff.AsNoTracking()
             .FirstOrDefaultAsync(item => item.Id == staffId, cancellationToken);
         return staff is not null && IsInRegisterScope(staff, shops, includeUnscopedOwners);
+    }
+
+    private enum LoanTargetScope
+    {
+        Allowed,
+        NotFound,
+        Forbidden
+    }
+
+    private async Task<LoanTargetScope> ResolveLoanTargetScopeAsync(
+        IReadOnlyList<Branch> shops,
+        Guid staffId,
+        bool includeUnscopedOwners,
+        StaffRole? actorRole,
+        CancellationToken cancellationToken)
+    {
+        var staff = await db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == staffId, cancellationToken);
+        if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
+        {
+            return LoanTargetScope.NotFound;
+        }
+
+        return IsOwnerMutationForbidden(actorRole, staff)
+            ? LoanTargetScope.Forbidden
+            : LoanTargetScope.Allowed;
     }
 
     private async Task<Dictionary<Guid, decimal>> UnreversedPaidByLoanAsync(

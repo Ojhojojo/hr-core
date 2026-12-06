@@ -11,11 +11,7 @@ import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
-  environment,
   AuthService,
-  canManageShopHr,
-  canPickHomeShop,
-  apiErrorMessage,
   BannerComponent,
   CardComponent,
   EmptyStateComponent,
@@ -25,6 +21,10 @@ import {
   SkeletonComponent,
   StatusBadgeComponent,
   StatusBadgeTone,
+  apiErrorMessage,
+  canManageShopHr,
+  canPickHomeShop,
+  environment,
 } from '@hr-host';
 import {
   DirectoryConfigIssue,
@@ -142,10 +142,20 @@ export class EmployeeDirectoryPage {
     if (!canManageShopHr(me?.staffRole, me?.subrole)) {
       return false;
     }
-    if (me?.staffRole === 'owner') {
+    if (person?.role === 'owner') {
+      if (me?.staffRole !== 'owner') {
+        return false;
+      }
+      if (!person.branchId && !canPickHomeShop(me)) {
+        return false;
+      }
       return true;
     }
-    return person?.role !== 'owner';
+    return true;
+  }
+
+  protected canDeactivatePerson(person?: EmployeeCard | null): boolean {
+    return this.isOwner() && this.canEditPerson(person);
   }
 
   protected readonly showHealth = computed(() => this.canEdit() && this.healthChips().length > 0);
@@ -311,6 +321,9 @@ export class EmployeeDirectoryPage {
   }
 
   protected openAdd(): void {
+    if (!this.isOwner()) {
+      return;
+    }
     this.error.set('');
     if (this.isOwner() && canPickHomeShop(this.auth.me())) {
       this.http.get<DirectoryShopOption[]>(`${this.base}/api/settings/branches`).subscribe({
@@ -338,6 +351,9 @@ export class EmployeeDirectoryPage {
   }
 
   protected setActive(person: EmployeeCard, active: boolean): void {
+    if (!this.canDeactivatePerson(person)) {
+      return;
+    }
     const verb = active ? 'Reactivate' : 'Deactivate';
     this.confirm
       .confirm({

@@ -449,4 +449,32 @@ describe('EmployeeDetailPage', () => {
     expect(host.textContent).not.toContain('PhilHealth');
     expect(host.textContent).not.toContain('Emergency contact name');
   });
+
+  it('hides Edit, More actions, and Add document when admin views an owner', async () => {
+    const ownerPerson: EmployeeCard = {
+      ...testEmployee,
+      id: 'p-owner',
+      role: 'owner',
+      displayName: 'Boss Owner',
+      branchId: null,
+    };
+    const { host } = await mountDetail('admin', 'documents', ownerPerson);
+    expect(host.querySelector('ops-page-header button[matButton="filled"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="More actions"]')).toBeNull();
+    expect(host.textContent).not.toContain('Add document');
+  });
+
+  it('hides Edit, More actions, and Add document when a shop-scoped owner views an All-shops owner', async () => {
+    const hqOwner: EmployeeCard = {
+      ...testEmployee,
+      id: 'p-hq-owner',
+      role: 'owner',
+      displayName: 'HQ Owner',
+      branchId: null,
+    };
+    const { host } = await mountDetail('owner', 'documents', hqOwner);
+    expect(host.querySelector('ops-page-header button[matButton="filled"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="More actions"]')).toBeNull();
+    expect(host.textContent).not.toContain('Add document');
+  });
 });

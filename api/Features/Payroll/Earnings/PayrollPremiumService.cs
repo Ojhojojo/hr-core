@@ -554,7 +554,8 @@ public sealed partial class PayrollService
         SavePayrollOverrideRequest request,
         bool includeUnscopedOwners,
         Guid? actorStaffId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         var key = request.Key?.Trim() ?? "";
         if (key.Length == 0 || key.Length > 80)
@@ -594,6 +595,11 @@ public sealed partial class PayrollService
         if (staff is null || !IsInRegisterScope(staff, shops, includeUnscopedOwners))
         {
             return PayrollOverrideSaveResult.NotFound();
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return PayrollOverrideSaveResult.Forbidden(OwnerPayrollForbiddenMessage);
         }
 
         if (await PayrollRunService.IsPeriodLockedAsync(db, staff.Id, start, end, cancellationToken))

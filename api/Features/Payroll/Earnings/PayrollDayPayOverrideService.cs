@@ -103,6 +103,11 @@ public sealed partial class PayrollService
             return PayrollDayPayOverrideSaveResult.NotFound();
         }
 
+        if (IsOwnerMutationForbidden(actorRole, staff))
+        {
+            return PayrollDayPayOverrideSaveResult.Forbidden(OwnerPayrollForbiddenMessage);
+        }
+
         if (!clearing && request.Mode == PayrollDayPayMode.Custom && customAmount is decimal custom)
         {
             var slices = await RateSlicesByStaffAsync([staff], request.WorkDate, request.WorkDate, cancellationToken);

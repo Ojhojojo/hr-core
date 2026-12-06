@@ -216,6 +216,13 @@ public static class EmployeeDirectoryEndpoints
         }
 
         var actor = http.GetStaff();
+        if (actor.IsShopScopedOwner() && request.Role.Value == StaffRole.Owner)
+        {
+            return Results.Json(
+                new { error = "Only the company owner can invite an owner." },
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
         var home = await ResolveCreateHomeAsync(request, http, branches, db, actor, cancellationToken);
         if (home.Error is not null)
         {
@@ -480,6 +487,13 @@ public static class EmployeeDirectoryEndpoints
                     return Results.BadRequest(new { error = "Unknown role." });
                 }
 
+                if (actor.IsShopScopedOwner() && role == StaffRole.Owner && staff.Role != StaffRole.Owner)
+                {
+                    return Results.Json(
+                        new { error = "Only the company owner can invite an owner." },
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
                 staff.Role = role;
                 if (role == StaffRole.Owner)
                 {
@@ -518,6 +532,11 @@ public static class EmployeeDirectoryEndpoints
 
             if (request.ClearHomeBranch)
             {
+                if (actor.IsShopScopedOwner())
+                {
+                    return Results.BadRequest(new { error = "Home branch cannot be cleared." });
+                }
+
                 if (staff.Role == StaffRole.Owner)
                 {
                     staff.BranchId = null;
@@ -526,6 +545,24 @@ public static class EmployeeDirectoryEndpoints
             }
             else if (request.BranchId is Guid targetBranchId)
             {
+                if (actor.IsShopScopedOwner() && targetBranchId != actor!.BranchId)
+                {
+                    return Results.Json(
+                        new { error = "That branch is not yours." },
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
+                if (staff.Role == StaffRole.Owner && targetBranchId != staff.BranchId)
+                {
+                    var branch = await db.Branches.AsNoTracking()
+                        .FirstOrDefaultAsync(b => b.Id == targetBranchId, cancellationToken);
+                    var branchError = StaffEndpoints.ShopOwnerBranchError(branch);
+                    if (branchError is not null)
+                    {
+                        return branchError;
+                    }
+                }
+
                 staff.BranchId = targetBranchId;
             }
 

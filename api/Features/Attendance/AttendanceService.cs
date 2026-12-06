@@ -259,10 +259,16 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
         }
 
         var punch = await db.AttendancePunches
+            .Include(p => p.Staff)
             .FirstOrDefaultAsync(p => p.Id == punchId && p.BranchId == branchId, cancellationToken);
         if (punch is null)
         {
             throw new KeyNotFoundException("That punch was not found.");
+        }
+
+        if (punch.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            throw new AttendanceForbiddenException("You cannot modify an owner's punch.");
         }
 
         if (punch.OutAtUtc is not null)
@@ -326,10 +332,16 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
         }
 
         var punch = await db.AttendancePunches
+            .Include(p => p.Staff)
             .FirstOrDefaultAsync(p => p.Id == punchId && p.BranchId == branchId, cancellationToken);
         if (punch is null)
         {
             throw new KeyNotFoundException("That punch was not found.");
+        }
+
+        if (punch.Staff.Role == StaffRole.Owner && actor.Role != StaffRole.Owner)
+        {
+            throw new AttendanceForbiddenException("You cannot modify an owner's punch.");
         }
 
         if (punch.ApprovalStatus != PunchApprovalStatus.Pending)

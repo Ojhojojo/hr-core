@@ -7,10 +7,9 @@ import {
   fitDialogToHandset,
   environment,
   AuthService,
-  canManageShopHr,
-  ShopInfo,
-  ShopApiService,
   apiErrorMessage,
+  canManageShopHr,
+  canPickHomeShop,
   formatManilaDateTime,
   BannerComponent,
   CardComponent,
@@ -20,6 +19,8 @@ import {
   OpsConfirmService,
   OpsToastService,
   PageHeaderComponent,
+  ShopApiService,
+  ShopInfo,
   SkeletonComponent,
   StatusBadgeComponent,
   StatusBadgeTone,
@@ -276,10 +277,17 @@ export class EmployeeDetailPage implements OnInit {
     if (!canManageShopHr(me?.staffRole, me?.subrole)) {
       return false;
     }
-    if (me?.staffRole === 'owner') {
+    const p = this.person();
+    if (p?.role === 'owner') {
+      if (me?.staffRole !== 'owner') {
+        return false;
+      }
+      if (!p.branchId && !canPickHomeShop(me)) {
+        return false;
+      }
       return true;
     }
-    return this.person()?.role !== 'owner';
+    return true;
   });
 
   protected readonly isOwner = computed(() => this.auth.me()?.staffRole === 'owner');
@@ -383,6 +391,7 @@ export class EmployeeDetailPage implements OnInit {
   // History data
   protected readonly historyLoading = signal(false);
   protected readonly history = signal<HrChangeLogRow[]>([]);
+  private requestedTab = 'overview';
 
   ngOnInit(): void {
     const routeId = this.route.snapshot.paramMap.get('id') ?? '';
@@ -390,16 +399,21 @@ export class EmployeeDetailPage implements OnInit {
     this.id.set(id);
 
     this.route.queryParamMap.subscribe((params) => {
-      const tab = params.get('tab') ?? 'overview';
-      const available = this.tabs();
-      const idx = available.findIndex((t) => t.id === tab);
-      if (idx >= 0 && idx !== this.selectedTabIndex()) {
-        this.selectedTabIndex.set(idx);
-      }
+      this.requestedTab = params.get('tab') ?? 'overview';
+      this.syncTabFromRoute();
     });
 
     this.loadPerson();
     this.loadShops();
+  }
+
+  private syncTabFromRoute(): void {
+    const available = this.tabs();
+    const idx = available.findIndex((t) => t.id === this.requestedTab);
+    const targetIdx = idx >= 0 ? idx : 0;
+    if (targetIdx !== this.selectedTabIndex()) {
+      this.selectedTabIndex.set(targetIdx);
+    }
   }
 
   protected loadPerson(): void {
@@ -416,6 +430,7 @@ export class EmployeeDetailPage implements OnInit {
     this.api.get(id).subscribe({
       next: (card) => {
         this.person.set(card);
+        this.syncTabFromRoute();
         this.loading.set(false);
         this.loadTabContent();
       },
@@ -505,7 +520,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected openAllowance(row: StaffAllowance | null): void {
     const p = this.person();
-    if (!p || !this.isManager()) return;
+    if (!p || !this.isManager() || p.role === 'owner') return;
     this.dialog
       .open(
         StaffAllowanceDialog,
@@ -558,7 +573,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected openLoan(row: StaffLoan | null): void {
     const p = this.person();
-    if (!p || !this.isManager()) return;
+    if (!p || !this.isManager() || p.role === 'owner') return;
     this.dialog
       .open(
         StaffLoanDialog,
@@ -599,7 +614,8 @@ export class EmployeeDetailPage implements OnInit {
   }
 
   protected cancelLoan(row: StaffLoan): void {
-    if (!this.isManager() || row.status !== 'active') return;
+    const p = this.person();
+    if (!p || !this.isManager() || p.role === 'owner' || row.status !== 'active') return;
     this.confirm
       .confirm({
         title: 'Cancel loan',
@@ -629,7 +645,8 @@ export class EmployeeDetailPage implements OnInit {
   }
 
   protected deleteLoan(row: StaffLoan): void {
-    if (!this.isManager() || !this.canDeleteLoan(row)) return;
+    const p = this.person();
+    if (!p || !this.isManager() || p.role === 'owner' || !this.canDeleteLoan(row)) return;
     this.confirm
       .confirm({
         title: 'Delete loan',
@@ -671,7 +688,8 @@ export class EmployeeDetailPage implements OnInit {
   }
 
   protected deleteAllowance(row: StaffAllowance): void {
-    if (!this.isManager()) return;
+    const p = this.person();
+    if (!p || !this.isManager() || p.role === 'owner') return;
     this.confirm
       .confirm({
         title: 'Delete allowance',
@@ -778,7 +796,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected changeRate(): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.isManager() || p.role === 'owner') return;
     const ref = this.dialog.open(
       PayrollRateDialog,
       fitDialogToHandset(
@@ -803,7 +821,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected openAddDocument(): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.canEdit()) return;
     const ref = this.dialog.open(EmployeeDocumentUploadDialog, {
       data: {
         person: p,
@@ -821,7 +839,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected openLetter(kind: EmploymentLetterKind): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.canEdit() || p.role === 'owner') return;
     const ref = this.dialog.open(EmploymentLetterDialog, {
       data: {
         kind,
@@ -843,7 +861,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected openHrDocument(kind: HrDocumentKind): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.canEdit() || p.role === 'owner') return;
     this.dialog.open(HrDocumentDialog, {
       data: {
         kind,
@@ -857,7 +875,7 @@ export class EmployeeDetailPage implements OnInit {
 
   protected toggleActive(active: boolean): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.isOwner() || !this.canEdit()) return;
     if (active) {
       this.confirm
         .confirm({
@@ -888,7 +906,7 @@ export class EmployeeDetailPage implements OnInit {
   /** "Move open jobs to…": rebalancing, so the person stays active. */
   protected openMoveJobs(): void {
     const p = this.person();
-    if (!p) return;
+    if (!p || !this.canEdit() || p.role === 'owner') return;
     this.api.openWork(p.id).subscribe({
       next: (work) => {
         if (work.jobs.length === 0) {

@@ -66,28 +66,41 @@ public sealed partial class PayrollService
         return ToPayslip(register, row, issuedAtUtc, null);
     }
 
-    public async Task<(PayslipResponse? Payslip, string? Error)> IssuePayslipAsync(
+    public async Task<(PayslipResponse? Payslip, string? Error, int Status)> IssuePayslipAsync(
         IReadOnlyList<Branch> shops,
         IssuePayslipRequest request,
         Guid? actorStaffId,
         bool includeUnscopedOwners,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        StaffRole? actorRole = null)
     {
         if (request.From > request.To)
         {
-            return (null, "The period end must not be before the start.");
+            return (null, "The period end must not be before the start.", StatusCodes.Status400BadRequest);
         }
 
         if (request.Note is { Length: > 200 })
         {
-            return (null, "Note must be 200 characters or fewer.");
+            return (null, "Note must be 200 characters or fewer.", StatusCodes.Status400BadRequest);
+        }
+
+        var target = await db.Staff.AsNoTracking()
+            .FirstOrDefaultAsync(s => s.Id == request.StaffId, cancellationToken);
+        if (target is null || !IsInRegisterScope(target, shops, includeUnscopedOwners))
+        {
+            return (null, null, StatusCodes.Status404NotFound);
+        }
+
+        if (IsOwnerMutationForbidden(actorRole, target))
+        {
+            return (null, OwnerPayrollForbiddenMessage, StatusCodes.Status403Forbidden);
         }
 
         var payslip = await GetPayslipAsync(
             shops, request.StaffId, request.From, request.To, includeUnscopedOwners, cancellationToken);
         if (payslip is null)
         {
-            return (null, null);
+            return (null, null, StatusCodes.Status404NotFound);
         }
 
         var note = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
@@ -106,7 +119,7 @@ public sealed partial class PayrollService
         });
         await db.SaveChangesAsync(cancellationToken);
 
-        return (payslip with { IssuedAtUtc = issuedAtUtc, Note = note }, null);
+        return (payslip with { IssuedAtUtc = issuedAtUtc, Note = note }, null, StatusCodes.Status200OK);
     }
 
     private async Task<DateTime?> FindIssuedAtUtcAsync(

@@ -360,13 +360,18 @@ public sealed record SetPayrollRateRequest(
 /// </summary>
 public sealed record PayrollDeductionSaveResult(
     PayrollDeductionDto? Saved,
-    string? Error)
+    string? Error,
+    int Status = StatusCodes.Status200OK)
 {
-    public static PayrollDeductionSaveResult NotFound() => new(null, null);
+    public static PayrollDeductionSaveResult NotFound() => new(null, null, StatusCodes.Status404NotFound);
 
-    public static PayrollDeductionSaveResult Locked(string error) => new(null, error);
+    public static PayrollDeductionSaveResult Locked(string error) => new(null, error, StatusCodes.Status409Conflict);
 
-    public static PayrollDeductionSaveResult Ok(PayrollDeductionDto saved) => new(saved, null);
+    public static PayrollDeductionSaveResult Forbidden(string error) =>
+        new(null, error, StatusCodes.Status403Forbidden);
+
+    public static PayrollDeductionSaveResult Ok(PayrollDeductionDto saved) =>
+        new(saved, null, StatusCodes.Status200OK);
 }
 
 /// <summary>One worker's payslip for one period. Values match the register, or its locked snapshot.</summary>
@@ -588,6 +593,9 @@ public sealed record PayrollOverrideSaveResult(
     public static PayrollOverrideSaveResult Locked(string error) =>
         new(null, null, error, StatusCodes.Status409Conflict);
 
+    public static PayrollOverrideSaveResult Forbidden(string error) =>
+        new(null, null, error, StatusCodes.Status403Forbidden);
+
     public static PayrollOverrideSaveResult Ok(PayrollOverrideDto saved) =>
         new(saved, null, null, StatusCodes.Status200OK);
 
@@ -639,7 +647,18 @@ public sealed record AllowanceWriteResult(StaffAllowanceDto? Saved, string? Erro
 
     public static AllowanceWriteResult Bad(string error) => new(null, error, StatusCodes.Status400BadRequest);
 
+    public static AllowanceWriteResult Forbidden(string error) => new(null, error, StatusCodes.Status403Forbidden);
+
     public static AllowanceWriteResult Ok(StaffAllowanceDto saved) => new(saved, null, StatusCodes.Status200OK);
+}
+
+public sealed record AllowanceDeleteResult(bool Deleted, string? Error, int Status)
+{
+    public static AllowanceDeleteResult NotFound() => new(false, null, StatusCodes.Status404NotFound);
+
+    public static AllowanceDeleteResult Forbidden(string error) => new(false, error, StatusCodes.Status403Forbidden);
+
+    public static AllowanceDeleteResult Ok() => new(true, null, StatusCodes.Status204NoContent);
 }
 
 /// <summary>One loan instalment on a register row. Amount is what this run takes. Suggested is before the net cap.</summary>
@@ -726,6 +745,8 @@ public sealed record LoanWriteResult(StaffLoanDto? Saved, string? Error, int Sta
 
     public static LoanWriteResult Conflict(string error) => new(null, error, StatusCodes.Status409Conflict);
 
+    public static LoanWriteResult Forbidden(string error) => new(null, error, StatusCodes.Status403Forbidden);
+
     public static LoanWriteResult Ok(StaffLoanDto saved) => new(saved, null, StatusCodes.Status200OK);
 }
 
@@ -744,6 +765,8 @@ public sealed record LoanDeleteResult(bool Deleted, string? Error, int Status)
     public static LoanDeleteResult NotFound() => new(false, null, StatusCodes.Status404NotFound);
 
     public static LoanDeleteResult Conflict(string error) => new(false, error, StatusCodes.Status409Conflict);
+
+    public static LoanDeleteResult Forbidden(string error) => new(false, error, StatusCodes.Status403Forbidden);
 
     public static LoanDeleteResult Ok() => new(true, null, StatusCodes.Status204NoContent);
 }
