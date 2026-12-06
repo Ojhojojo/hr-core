@@ -455,7 +455,7 @@ public static class StaffEndpoints
 
         if (string.IsNullOrWhiteSpace(staff.Profile.Email))
         {
-            return Results.BadRequest(new { error = "That person has no email to invite." });
+            return Results.BadRequest(new { error = "Add an email to send this person a login invite." });
         }
 
         var inviteResult = await invite.InviteAsync(staff.Profile.Email, staff.Profile.DisplayName, cancellationToken);
@@ -616,7 +616,7 @@ public static class StaffEndpoints
     internal static async Task<StaffPersistResult> PersistStaffAsync(
         IHrDb db,
         IStaffInvite invite,
-        string email,
+        string? email,
         string displayName,
         StaffRole role,
         Guid? branchId,
@@ -661,8 +661,11 @@ public static class StaffEndpoints
             }
         }
 
-        var normalized = email.Trim().ToLowerInvariant();
-        var existing = await db.Profiles.FirstOrDefaultAsync(p => p.Email == normalized, cancellationToken);
+        // A person may be saved without an email (no login yet). Email is then null and no invite is sent.
+        var normalized = string.IsNullOrWhiteSpace(email) ? null : email.Trim().ToLowerInvariant();
+        var existing = normalized is null
+            ? null
+            : await db.Profiles.FirstOrDefaultAsync(p => p.Email == normalized, cancellationToken);
         Profile profile;
         if (existing is null)
         {
@@ -734,7 +737,7 @@ public static class StaffEndpoints
         await db.SaveChangesAsync(cancellationToken);
 
         // Not inviting leaves no auth user and no email record; Admin > Team > Resend invite sends later.
-        var inviteResult = sendInvite
+        var inviteResult = sendInvite && normalized is not null
             ? await invite.InviteAsync(normalized, profile.DisplayName, cancellationToken)
             : null;
         if (inviteResult is not null

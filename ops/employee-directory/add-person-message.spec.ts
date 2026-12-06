@@ -29,3 +29,9 @@ describe('addPersonSavedMessage', () => {
     );
   });
 });
+
+describe('addPersonSavedMessage without an email', () => {
+  it('says there is no login yet', () => {
+    expect(addPersonSavedMessage(card(), '')).toContain('No email yet');
+  });
+});

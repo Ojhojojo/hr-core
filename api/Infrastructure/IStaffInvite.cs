@@ -10,4 +10,14 @@ public interface IStaffInvite
         string staffEmail,
         string displayName,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Moves an existing login to a new email: the Auth user's email is changed in place (same password and
+    /// user id) and any invite or recovery link sent to the old address stops working.
+    /// Ok is false when the login could not be changed; the caller then keeps the old email.
+    /// </summary>
+    Task<StaffInviteResult> ChangeEmailAsync(
+        string authUserId,
+        string newEmail,
+        CancellationToken cancellationToken);
 }
