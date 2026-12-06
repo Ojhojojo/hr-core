@@ -362,7 +362,7 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                     placeholder="MM/DD/YYYY"
                     [(ngModel)]="hireDate"
                     #hireModel="ngModel"
-                    [required]="data.mode === 'add' && role !== 'owner'"
+                    [required]="data.mode === 'add'"
                   />
                   <mat-datepicker-toggle matIconSuffix [for]="hirePicker" />
                   <mat-datepicker #hirePicker />
@@ -621,7 +621,7 @@ export class DirectoryPersonDialog {
   protected birthDate = this.data.person?.birthDate ?? '';
   protected branchId =
     this.data.person?.branchId ??
-    (this.data.person?.role === 'owner'
+    ((this.data.person?.role ?? this.data.presetRole) === 'owner'
       ? ''
       : (this.data.presetShopId ?? this.data.shops[0]?.id ?? ''));
   protected canCanvassAndPaySuppliers = this.data.person?.canCanvassAndPaySuppliers ?? true;
