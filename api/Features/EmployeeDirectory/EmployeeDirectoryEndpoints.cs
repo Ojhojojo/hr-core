@@ -49,16 +49,23 @@ public static class EmployeeDirectoryEndpoints
         bool includeInactive = false,
         string? search = null)
     {
+        var actor = http.GetStaff();
         var branchId = await branches.ResolveOpsAsync(http, cancellationToken);
         var branch = await db.Branches.AsNoTracking()
             .FirstAsync(b => b.Id == branchId, cancellationToken);
-        var scoped = db.Staff.AsNoTracking()
+        var shopScoped = db.Staff.AsNoTracking()
             .Include(s => s.Profile)
             .Include(s => s.Branch)
             .Where(s => s.BranchId == branchId && !s.IsHidden);
 
-        var headcount = await scoped.CountAsync(s => s.Active, cancellationToken);
-        var query = scoped;
+        var headcount = await shopScoped.CountAsync(s => s.Active, cancellationToken);
+        var includeUnscopedOwners = IsCompanyOwnerOrSystem(actor);
+        var query = includeUnscopedOwners
+            ? db.Staff.AsNoTracking()
+                .Include(s => s.Profile)
+                .Include(s => s.Branch)
+                .Where(s => !s.IsHidden && (s.BranchId == branchId || (s.Role == StaffRole.Owner && s.BranchId == null)))
+            : shopScoped;
         if (!includeInactive)
         {
             query = query.Where(s => s.Active);
@@ -73,10 +80,10 @@ public static class EmployeeDirectoryEndpoints
         }
 
         var items = await query
-            .OrderBy(s => s.Profile.DisplayName)
+            .OrderBy(s => s.Role == StaffRole.Owner ? 0 : 1)
+            .ThenBy(s => s.Profile.DisplayName)
             .ThenBy(s => s.Id)
             .ToListAsync(cancellationToken);
-        var actor = http.GetStaff();
         var canManage = actor is not null && HrRoles.CanManageShopHr(actor);
         var revealPayAndAccess = actor?.Role == StaffRole.Owner;
         var onLeave = await OnLeaveTodayIdsAsync(db, items.Select(s => s.Id).ToArray(), cancellationToken);
@@ -142,7 +149,7 @@ public static class EmployeeDirectoryEndpoints
             .Include(s => s.Profile)
             .Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null || staff.IsHidden || staff.BranchId != branchId)
+        if (staff is null || !CanAccessInDirectoryBranch(staff, actor, branchId))
         {
             return Results.NotFound();
         }
@@ -169,9 +176,12 @@ public static class EmployeeDirectoryEndpoints
             || string.IsNullOrWhiteSpace(request.DisplayName)
             || request.Role is null
             || !Enum.IsDefined(request.Role.Value)
-            || request.HireDate is null)
+            || (request.Role.Value != StaffRole.Owner && request.HireDate is null))
         {
-            return Results.BadRequest(new { error = "Email, name, role, and hire date are required." });
+            var error = request.Role == StaffRole.Owner
+                ? "Email, name, and role are required."
+                : "Email, name, role, and hire date are required.";
+            return Results.BadRequest(new { error });
         }
 
         if (request.DisplayName.Trim().Length > 200)
@@ -310,7 +320,7 @@ public static class EmployeeDirectoryEndpoints
         var branchId = await branches.ResolveOpsAsync(http, cancellationToken);
         var staff = await db.Staff.Include(s => s.Profile).Include(s => s.Branch)
             .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
-        if (staff is null || staff.IsHidden || staff.BranchId != branchId)
+        if (staff is null || !CanAccessInDirectoryBranch(staff, actor, branchId))
         {
             return Results.NotFound();
         }
@@ -511,6 +521,7 @@ public static class EmployeeDirectoryEndpoints
                 if (staff.Role == StaffRole.Owner)
                 {
                     staff.BranchId = null;
+                    staff.Branch = null;
                 }
             }
             else if (request.BranchId is Guid targetBranchId)
@@ -675,6 +686,14 @@ public static class EmployeeDirectoryEndpoints
                 && r.EndDate >= today,
             cancellationToken);
     }
+
+    internal static bool IsCompanyOwnerOrSystem(Domain.Staff? actor) =>
+        actor is null || (actor.Role == StaffRole.Owner && !actor.IsShopScopedOwner());
+
+    internal static bool CanAccessInDirectoryBranch(Domain.Staff staff, Domain.Staff? actor, Guid branchId) =>
+        !staff.IsHidden
+        && (staff.BranchId == branchId
+            || (staff.Role == StaffRole.Owner && staff.BranchId == null && IsCompanyOwnerOrSystem(actor)));
 
     internal static IReadOnlyList<DirectoryConfigIssue> BuildConfigHealth(
         IEnumerable<Domain.Staff> staff,

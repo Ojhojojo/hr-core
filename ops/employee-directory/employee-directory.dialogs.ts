@@ -155,26 +155,28 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                   <mat-hint>Sign-in email can't be changed here.</mat-hint>
                 </mat-form-field>
               }
-              <mat-form-field appearance="outline">
-                <mat-label>Employee number</mat-label>
-                <input matInput name="employeeNo" [(ngModel)]="employeeNo" maxlength="100" />
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>TIN</mat-label>
-                <input matInput name="tin" [(ngModel)]="tin" maxlength="40" autocomplete="off" />
-                <mat-hint>{{ tinFormatHint }}</mat-hint>
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>SSS</mat-label>
-                <input matInput name="sss" [(ngModel)]="sss" maxlength="40" autocomplete="off" />
-                <mat-hint>00-0000000-0</mat-hint>
-              </mat-form-field>
+              @if (role !== 'owner') {
+                <mat-form-field appearance="outline">
+                  <mat-label>Employee number</mat-label>
+                  <input matInput name="employeeNo" [(ngModel)]="employeeNo" maxlength="100" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>TIN</mat-label>
+                  <input matInput name="tin" [(ngModel)]="tin" maxlength="40" autocomplete="off" />
+                  <mat-hint>{{ tinFormatHint }}</mat-hint>
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>SSS</mat-label>
+                  <input matInput name="sss" [(ngModel)]="sss" maxlength="40" autocomplete="off" />
+                  <mat-hint>00-0000000-0</mat-hint>
+                </mat-form-field>
+              }
             </div>
           </section>
 
           <mat-divider />
 
-          @if (data.mode !== 'add') {
+          @if (data.mode !== 'add' && role !== 'owner') {
             <section class="dir-form-section" data-section="tax-address">
               <h3 class="dir-form-title">Tax address and birth date</h3>
               <div class="dir-form-grid">
@@ -296,7 +298,7 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                   }
                 </mat-form-field>
               }
-              @if (data.isOwner) {
+              @if (data.isOwner && role !== 'owner') {
                 <div class="dir-span-2 dir-perms-block">
                   <mat-checkbox
                     name="canCanvassAndPaySuppliers"
@@ -315,114 +317,114 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                   <mat-checkbox name="canSeeLoaPesos" [(ngModel)]="canSeeLoaPesos">
                     May see LOA amounts
                   </mat-checkbox>
-                  @if (role !== 'owner') {
-                    <mat-checkbox
-                      name="mustClock"
-                      [ngModel]="mustClock"
-                      (ngModelChange)="onMustClockChange($event)"
-                    >
-                      Uses time clock
-                    </mat-checkbox>
-                  }
+                  <mat-checkbox
+                    name="mustClock"
+                    [ngModel]="mustClock"
+                    (ngModelChange)="onMustClockChange($event)"
+                  >
+                    Uses time clock
+                  </mat-checkbox>
                 </div>
               }
             </div>
           </section>
 
-          <mat-divider />
+          @if (role !== 'owner') {
+            <mat-divider />
 
-          <section class="dir-form-section" data-section="employment">
-            <h3 class="dir-form-title">Employment</h3>
-            <div class="dir-form-grid">
-              <mat-form-field appearance="outline">
-                <mat-label>Position</mat-label>
-                <input matInput name="position" [(ngModel)]="position" maxlength="100" />
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Department</mat-label>
-                <input matInput name="department" [(ngModel)]="department" maxlength="100" />
-              </mat-form-field>
-              @if (data.mode === 'edit') {
-                <mat-form-field appearance="outline" class="dir-span-2">
-                  <mat-label>Rest day</mat-label>
-                  <mat-select name="restDays" multiple [(ngModel)]="restDays">
-                    @for (day of restDayOptions; track day.value) {
-                      <mat-option [value]="day.value">{{ day.label }}</mat-option>
-                    }
-                  </mat-select>
-                </mat-form-field>
-              }
-              <mat-form-field appearance="outline">
-                <mat-label>Hire date</mat-label>
-                <input
-                  matInput
-                  [matDatepicker]="hirePicker"
-                  name="hireDate"
-                  placeholder="MM/DD/YYYY"
-                  [(ngModel)]="hireDate"
-                  #hireModel="ngModel"
-                  [required]="data.mode === 'add'"
-                />
-                <mat-datepicker-toggle matIconSuffix [for]="hirePicker" />
-                <mat-datepicker #hirePicker />
-                @if (hireModel.hasError('matDatepickerParse')) {
-                  <mat-error>Enter a date as MM/DD/YYYY.</mat-error>
-                } @else {
-                  <mat-error>Hire date is required.</mat-error>
-                }
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>PhilHealth</mat-label>
-                <input
-                  matInput
-                  name="philHealth"
-                  [(ngModel)]="philHealth"
-                  maxlength="40"
-                  autocomplete="off"
-                />
-                <mat-hint>00-000000000-0</mat-hint>
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Pag-IBIG</mat-label>
-                <input
-                  matInput
-                  name="pagIbig"
-                  [(ngModel)]="pagIbig"
-                  maxlength="40"
-                  autocomplete="off"
-                />
-                <mat-hint>0000-0000-0000</mat-hint>
-              </mat-form-field>
-              @if (data.isOwner) {
+            <section class="dir-form-section" data-section="employment">
+              <h3 class="dir-form-title">Employment</h3>
+              <div class="dir-form-grid">
                 <mat-form-field appearance="outline">
-                  <mat-label>Separation date</mat-label>
+                  <mat-label>Position</mat-label>
+                  <input matInput name="position" [(ngModel)]="position" maxlength="100" />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Department</mat-label>
+                  <input matInput name="department" [(ngModel)]="department" maxlength="100" />
+                </mat-form-field>
+                @if (data.mode === 'edit') {
+                  <mat-form-field appearance="outline" class="dir-span-2">
+                    <mat-label>Rest day</mat-label>
+                    <mat-select name="restDays" multiple [(ngModel)]="restDays">
+                      @for (day of restDayOptions; track day.value) {
+                        <mat-option [value]="day.value">{{ day.label }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                }
+                <mat-form-field appearance="outline">
+                  <mat-label>Hire date</mat-label>
                   <input
                     matInput
-                    [matDatepicker]="separationPicker"
-                    name="separationDate"
+                    [matDatepicker]="hirePicker"
+                    name="hireDate"
                     placeholder="MM/DD/YYYY"
-                    [(ngModel)]="separationDate"
-                    #separationModel="ngModel"
+                    [(ngModel)]="hireDate"
+                    #hireModel="ngModel"
+                    [required]="data.mode === 'add' && role !== 'owner'"
                   />
-                  <mat-datepicker-toggle matIconSuffix [for]="separationPicker" />
-                  <mat-datepicker #separationPicker />
-                  <mat-hint>When the worker left. Drives the final pay estimate.</mat-hint>
-                  @if (separationModel.hasError('matDatepickerParse')) {
+                  <mat-datepicker-toggle matIconSuffix [for]="hirePicker" />
+                  <mat-datepicker #hirePicker />
+                  @if (hireModel.hasError('matDatepickerParse')) {
                     <mat-error>Enter a date as MM/DD/YYYY.</mat-error>
+                  } @else {
+                    <mat-error>Hire date is required.</mat-error>
                   }
                 </mat-form-field>
                 <mat-form-field appearance="outline">
-                  <mat-label>Separation reason</mat-label>
+                  <mat-label>PhilHealth</mat-label>
                   <input
                     matInput
-                    name="separationReason"
-                    [(ngModel)]="separationReason"
-                    maxlength="200"
+                    name="philHealth"
+                    [(ngModel)]="philHealth"
+                    maxlength="40"
+                    autocomplete="off"
                   />
+                  <mat-hint>00-000000000-0</mat-hint>
                 </mat-form-field>
-              }
-            </div>
-          </section>
+                <mat-form-field appearance="outline">
+                  <mat-label>Pag-IBIG</mat-label>
+                  <input
+                    matInput
+                    name="pagIbig"
+                    [(ngModel)]="pagIbig"
+                    maxlength="40"
+                    autocomplete="off"
+                  />
+                  <mat-hint>0000-0000-0000</mat-hint>
+                </mat-form-field>
+                @if (data.isOwner) {
+                  <mat-form-field appearance="outline">
+                    <mat-label>Separation date</mat-label>
+                    <input
+                      matInput
+                      [matDatepicker]="separationPicker"
+                      name="separationDate"
+                      placeholder="MM/DD/YYYY"
+                      [(ngModel)]="separationDate"
+                      #separationModel="ngModel"
+                    />
+                    <mat-datepicker-toggle matIconSuffix [for]="separationPicker" />
+                    <mat-datepicker #separationPicker />
+                    <mat-hint>When the worker left. Drives the final pay estimate.</mat-hint>
+                    @if (separationModel.hasError('matDatepickerParse')) {
+                      <mat-error>Enter a date as MM/DD/YYYY.</mat-error>
+                    }
+                  </mat-form-field>
+                  <mat-form-field appearance="outline">
+                    <mat-label>Separation reason</mat-label>
+                    <input
+                      matInput
+                      name="separationReason"
+                      [(ngModel)]="separationReason"
+                      maxlength="200"
+                    />
+                  </mat-form-field>
+                }
+              </div>
+            </section>
+          }
 
           <mat-divider />
 
@@ -441,32 +443,34 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                 />
               </mat-form-field>
             </div>
-            <h4 class="dir-form-subtitle">Emergency contact</h4>
-            <div class="dir-form-grid">
-              <mat-form-field appearance="outline">
-                <mat-label>Contact name</mat-label>
-                <input
-                  matInput
-                  name="emergencyContactName"
-                  [(ngModel)]="emergencyName"
-                  maxlength="200"
-                />
-              </mat-form-field>
-              <mat-form-field appearance="outline">
-                <mat-label>Contact phone</mat-label>
-                <input
-                  matInput
-                  name="emergencyContactPhone"
-                  type="tel"
-                  inputmode="tel"
-                  [(ngModel)]="emergencyPhone"
-                  maxlength="40"
-                />
-              </mat-form-field>
-            </div>
+            @if (role !== 'owner') {
+              <h4 class="dir-form-subtitle">Emergency contact</h4>
+              <div class="dir-form-grid">
+                <mat-form-field appearance="outline">
+                  <mat-label>Contact name</mat-label>
+                  <input
+                    matInput
+                    name="emergencyContactName"
+                    [(ngModel)]="emergencyName"
+                    maxlength="200"
+                  />
+                </mat-form-field>
+                <mat-form-field appearance="outline">
+                  <mat-label>Contact phone</mat-label>
+                  <input
+                    matInput
+                    name="emergencyContactPhone"
+                    type="tel"
+                    inputmode="tel"
+                    [(ngModel)]="emergencyPhone"
+                    maxlength="40"
+                  />
+                </mat-form-field>
+              </div>
+            }
           </section>
 
-          @if (data.isOwner) {
+          @if (data.isOwner && role !== 'owner') {
             <mat-divider />
 
             <section class="dir-form-section" data-section="pay">
@@ -753,6 +757,9 @@ export class DirectoryPersonDialog {
     if (role === 'owner') {
       this.mustClock = false;
       this.branchId = '';
+      this.canCanvassAndPaySuppliers = true;
+      this.canOpenLoaPdf = true;
+      this.canSeeLoaPesos = true;
     } else if (!this.data.person && !this.mustClockTouched) {
       this.mustClock = mustClockAfterBasisChange(
         mustClockDefault(role, clocksByDefault),
@@ -818,43 +825,48 @@ export class DirectoryPersonDialog {
 
     if (this.data.mode === 'add') {
       const email = this.email.trim();
-      if (!email || !this.hireDate) {
-        this.error.set('Name, email, and hire date are required.');
+      const isSubjectOwner = this.role === 'owner';
+      if (!email || (!isSubjectOwner && !this.hireDate)) {
+        this.error.set(
+          isSubjectOwner
+            ? 'Name and email are required.'
+            : 'Name, email, and hire date are required.',
+        );
         this.saving.set(false);
         return;
       }
-      const addError = personFieldError({ email, tin: this.tin });
+      const addError = personFieldError({ email, tin: isSubjectOwner ? '' : this.tin });
       if (addError) {
         this.error.set(addError);
         this.saving.set(false);
         return;
       }
-      const allShops = this.role === 'owner' && this.branchId === '' && this.data.shops.length > 0;
+      const allShops = isSubjectOwner && this.branchId === '' && this.data.shops.length > 0;
       const body = {
         email,
         displayName,
         role: this.role,
-        hireDate: this.hireDate,
+        hireDate: isSubjectOwner ? null : this.hireDate,
         mobile: this.mobile.trim() || null,
-        emergencyContactName: this.emergencyName.trim() || null,
-        emergencyContactPhone: this.emergencyPhone.trim() || null,
-        position: this.position.trim() || null,
-        department: this.department.trim() || null,
-        employeeNo: this.employeeNo.trim() || null,
-        tin: this.tin.trim() || null,
-        sss: this.sss.trim() || null,
-        philHealth: this.philHealth.trim() || null,
-        pagIbig: this.pagIbig.trim() || null,
+        emergencyContactName: isSubjectOwner ? null : this.emergencyName.trim() || null,
+        emergencyContactPhone: isSubjectOwner ? null : this.emergencyPhone.trim() || null,
+        position: isSubjectOwner ? null : this.position.trim() || null,
+        department: isSubjectOwner ? null : this.department.trim() || null,
+        employeeNo: isSubjectOwner ? null : this.employeeNo.trim() || null,
+        tin: isSubjectOwner ? null : this.tin.trim() || null,
+        sss: isSubjectOwner ? null : this.sss.trim() || null,
+        philHealth: isSubjectOwner ? null : this.philHealth.trim() || null,
+        pagIbig: isSubjectOwner ? null : this.pagIbig.trim() || null,
         ...(allShops ? { allShops: true } : {}),
         ...(this.branchId && !allShops ? { branchId: this.branchId } : {}),
         ...(this.data.isOwner
           ? {
               subrole: this.subrole ?? null,
-              canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
-              canOpenLoaPdf: this.canOpenLoaPdf,
-              canSeeLoaPesos: this.canSeeLoaPesos,
-              mustClock: this.role === 'owner' ? false : this.mustClock,
-              ...(this.payBasis
+              canCanvassAndPaySuppliers: isSubjectOwner ? true : this.canCanvassAndPaySuppliers,
+              canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
+              canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
+              mustClock: isSubjectOwner ? false : this.mustClock,
+              ...(!isSubjectOwner && this.payBasis
                 ? {
                     payBasis: this.payBasis,
                     ratePhp: rate,
@@ -906,7 +918,8 @@ export class DirectoryPersonDialog {
       return;
     }
 
-    const editError = personFieldError({ tin: this.tin });
+    const isSubjectOwner = this.role === 'owner';
+    const editError = personFieldError({ tin: isSubjectOwner ? '' : this.tin });
     if (editError) {
       this.error.set(editError);
       this.saving.set(false);
@@ -914,50 +927,63 @@ export class DirectoryPersonDialog {
     }
 
     const payDirty =
-      this.payBasis !== this.initialSnapshot.payBasis ||
-      !sameOptionalNumber(rate, this.initialSnapshot.ratePhp);
+      !isSubjectOwner &&
+      (this.payBasis !== this.initialSnapshot.payBasis ||
+        !sameOptionalNumber(rate, this.initialSnapshot.ratePhp));
     const accessDirty =
       this.role !== this.initialSnapshot.role ||
       this.subrole !== this.initialSnapshot.subrole ||
       this.branchId !== this.initialSnapshot.branchId ||
-      this.canCanvassAndPaySuppliers !== this.initialSnapshot.canCanvassAndPaySuppliers ||
-      this.canOpenLoaPdf !== this.initialSnapshot.canOpenLoaPdf ||
-      this.canSeeLoaPesos !== this.initialSnapshot.canSeeLoaPesos ||
+      (isSubjectOwner ? true : this.canCanvassAndPaySuppliers) !==
+        this.initialSnapshot.canCanvassAndPaySuppliers ||
+      (isSubjectOwner ? true : this.canOpenLoaPdf) !== this.initialSnapshot.canOpenLoaPdf ||
+      (isSubjectOwner ? true : this.canSeeLoaPesos) !== this.initialSnapshot.canSeeLoaPesos ||
       this.mustClock !== this.initialSnapshot.mustClock;
 
     this.api
       .update(person.id, {
         displayName,
         mobile: this.mobile.trim(),
-        hireDate: this.hireDate || null,
-        emergencyContactName: this.emergencyName.trim(),
-        emergencyContactPhone: this.emergencyPhone.trim(),
-        position: this.position.trim(),
-        department: this.department.trim(),
-        employeeNo: this.employeeNo.trim(),
-        tin: this.tin.trim(),
-        sss: this.sss.trim(),
-        philHealth: this.philHealth.trim(),
-        pagIbig: this.pagIbig.trim(),
-        registeredAddress: this.registeredAddress.trim(),
-        zipCode: this.zipCode.trim(),
-        birthDate: this.birthDate || null,
-        clearBirthDate: !this.birthDate,
+        ...(isSubjectOwner
+          ? {}
+          : {
+              hireDate: this.hireDate || null,
+              emergencyContactName: this.emergencyName.trim(),
+              emergencyContactPhone: this.emergencyPhone.trim(),
+              position: this.position.trim(),
+              department: this.department.trim(),
+              employeeNo: this.employeeNo.trim(),
+              tin: this.tin.trim(),
+              sss: this.sss.trim(),
+              philHealth: this.philHealth.trim(),
+              pagIbig: this.pagIbig.trim(),
+              registeredAddress: this.registeredAddress.trim(),
+              zipCode: this.zipCode.trim(),
+              birthDate: this.birthDate || null,
+              clearBirthDate: !this.birthDate,
+              restDays: [...this.restDays].sort((left, right) => left - right),
+              ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
+            }),
         ...(this.data.isOwner
           ? {
               role: this.role,
-              separationDate: this.separationDate || null,
-              separationReason: this.separationReason.trim(),
+              ...(isSubjectOwner
+                ? {}
+                : {
+                    separationDate: this.separationDate || null,
+                    separationReason: this.separationReason.trim(),
+                  }),
               ...(accessDirty
                 ? {
-                    branchId:
-                      this.role === 'owner' && !this.branchId ? null : this.branchId || null,
-                    clearHomeBranch: this.role === 'owner' && !this.branchId,
+                    branchId: isSubjectOwner && !this.branchId ? null : this.branchId || null,
+                    clearHomeBranch: isSubjectOwner && !this.branchId,
                     subrole: this.subrole ?? null,
-                    canCanvassAndPaySuppliers: this.canCanvassAndPaySuppliers,
-                    canOpenLoaPdf: this.canOpenLoaPdf,
-                    canSeeLoaPesos: this.canSeeLoaPesos,
-                    mustClock: this.role === 'owner' ? false : this.mustClock,
+                    canCanvassAndPaySuppliers: isSubjectOwner
+                      ? true
+                      : this.canCanvassAndPaySuppliers,
+                    canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
+                    canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
+                    mustClock: isSubjectOwner ? false : this.mustClock,
                   }
                 : {}),
               ...(payDirty
@@ -970,8 +996,6 @@ export class DirectoryPersonDialog {
                 : {}),
             }
           : {}),
-        restDays: [...this.restDays].sort((left, right) => left - right),
-        ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
       })
       .subscribe({
         next: () => {

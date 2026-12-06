@@ -129,7 +129,11 @@ public static class StaffEndpoints
             query = query.Where(s => s.BranchId == branchId);
         }
 
-        var items = await query.OrderBy(s => s.Profile.DisplayName).ToListAsync(cancellationToken);
+        var items = await query
+            .OrderBy(s => s.Role == StaffRole.Owner ? 0 : 1)
+            .ThenBy(s => s.Profile.DisplayName)
+            .ThenBy(s => s.Id)
+            .ToListAsync(cancellationToken);
         return Results.Ok(items.Select(s => ToResponse(s, actor)));
     }
 

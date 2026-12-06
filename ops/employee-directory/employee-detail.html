@@ -13,7 +13,9 @@
     backLabel="Directory"
     [title]="p.displayName"
     [subtitle]="
-      (p.position || roleLabel(p.role, p.subrole)) + (p.department ? ' · ' + p.department : '')
+      p.role === 'owner'
+        ? roleLabel(p.role, p.subrole)
+        : (p.position || roleLabel(p.role, p.subrole)) + (p.department ? ' · ' + p.department : '')
     "
   >
     <div subhead>
@@ -24,7 +26,7 @@
       @if (canEdit()) {
         <button matButton="filled" type="button" (click)="openEdit()">Edit</button>
       }
-      @if (isManager()) {
+      @if (isManager() && (p.role !== 'owner' || isOwner())) {
         <button
           matIconButton
           type="button"
@@ -34,9 +36,13 @@
           ⋮
         </button>
         <mat-menu #moreMenu="matMenu">
-          <button mat-menu-item [matMenuTriggerFor]="letterMenu">Issue letter</button>
-          @if (p.active) {
-            <button mat-menu-item type="button" (click)="openMoveJobs()">Move open jobs to…</button>
+          @if (p.role !== 'owner') {
+            <button mat-menu-item [matMenuTriggerFor]="letterMenu">Issue letter</button>
+            @if (p.active) {
+              <button mat-menu-item type="button" (click)="openMoveJobs()">
+                Move open jobs to…
+              </button>
+            }
           }
           @if (isOwner() && p.active) {
             <button mat-menu-item type="button" (click)="toggleActive(false)">Deactivate</button>
@@ -82,49 +88,65 @@
           <ops-key-value-grid>
             <ops-key-value label="Full name" [value]="p.displayName" />
             <ops-key-value label="Email" [value]="p.email" />
-            <ops-key-value label="Employee number" [value]="p.employeeNo" />
-            <ops-key-value label="TIN" [value]="p.tin" />
-            <ops-key-value label="SSS" [value]="p.sss" />
+            @if (p.role !== 'owner') {
+              <ops-key-value label="Employee number" [value]="p.employeeNo" />
+              <ops-key-value label="TIN" [value]="p.tin" />
+              <ops-key-value label="SSS" [value]="p.sss" />
+            }
           </ops-key-value-grid>
         </ops-card>
 
         <ops-card title="Role and access">
           <ops-key-value-grid>
-            <ops-key-value label="Role" [value]="roleLabel(p.role, p.subrole, p.position)" />
+            <ops-key-value
+              label="Role"
+              [value]="
+                p.role === 'owner'
+                  ? roleLabel(p.role, p.subrole)
+                  : roleLabel(p.role, p.subrole, p.position)
+              "
+            />
+            @if (p.role === 'owner') {
+              <ops-key-value label="Home shop" [value]="p.branchName || 'All shops'" />
+            }
           </ops-key-value-grid>
         </ops-card>
 
-        <ops-card title="Employment">
-          <ops-key-value-grid>
-            <ops-key-value label="Position" [value]="p.position" />
-            <ops-key-value label="Department" [value]="p.department" />
-            <ops-key-value label="Status" [value]="statusLabel(p)" />
-            <ops-key-value label="Hire date" [value]="formatDay(p.hireDate)" />
-            <ops-key-value label="Rest day" [value]="restDayText(p.restDays)" />
-            <ops-key-value label="Time here" [value]="formatTenure(p.hireDate)" />
-            <ops-key-value label="PhilHealth" [value]="p.philHealth" />
-            <ops-key-value label="Pag-IBIG" [value]="p.pagIbig" />
-            @if (p.separationDate) {
-              <ops-key-value label="Separation date" [value]="p.separationDate" />
-            }
-            @if (p.separationReason) {
-              <ops-key-value label="Separation reason" [value]="p.separationReason" />
-            }
-          </ops-key-value-grid>
-        </ops-card>
+        @if (p.role !== 'owner') {
+          <ops-card title="Employment">
+            <ops-key-value-grid>
+              <ops-key-value label="Position" [value]="p.position" />
+              <ops-key-value label="Department" [value]="p.department" />
+              <ops-key-value label="Status" [value]="statusLabel(p)" />
+              <ops-key-value label="Hire date" [value]="formatDay(p.hireDate)" />
+              <ops-key-value label="Rest day" [value]="restDayText(p.restDays)" />
+              <ops-key-value label="Time here" [value]="formatTenure(p.hireDate)" />
+              <ops-key-value label="PhilHealth" [value]="p.philHealth" />
+              <ops-key-value label="Pag-IBIG" [value]="p.pagIbig" />
+              @if (p.separationDate) {
+                <ops-key-value label="Separation date" [value]="p.separationDate" />
+              }
+              @if (p.separationReason) {
+                <ops-key-value label="Separation reason" [value]="p.separationReason" />
+              }
+            </ops-key-value-grid>
+          </ops-card>
+        }
 
         <ops-card title="Contact">
           <ops-key-value-grid>
             <ops-key-value label="Mobile" [value]="p.mobile" />
-            <ops-key-value label="Emergency contact name" [value]="p.emergencyContactName" />
-            <ops-key-value label="Emergency contact phone" [value]="p.emergencyContactPhone" />
+            @if (p.role !== 'owner') {
+              <ops-key-value label="Emergency contact name" [value]="p.emergencyContactName" />
+              <ops-key-value label="Emergency contact phone" [value]="p.emergencyContactPhone" />
+            }
           </ops-key-value-grid>
         </ops-card>
       </div>
     </mat-tab>
 
     <!-- PAY TAB (Managers only) -->
-    @if (isManager()) {
+    @if (isManager() && p.role !== 'owner') {
       <mat-tab label="Pay">
         <div class="emp-tab-content">
           <ops-card title="Current pay rate">
@@ -280,7 +302,7 @@
       </mat-tab>
     }
 
-    @if (isManager()) {
+    @if (isManager() && p.role !== 'owner') {
       <mat-tab label="Loans / Cash advance">
         <div class="emp-tab-content">
           <ops-card title="Loans / Cash advance">
@@ -503,7 +525,7 @@
     }
 
     <!-- LEAVE TAB (Managers only) -->
-    @if (isManager()) {
+    @if (isManager() && p.role !== 'owner') {
       <mat-tab label="Leave">
         <div class="emp-tab-content">
           <ops-card title="Leave balances">
@@ -574,7 +596,7 @@
     }
 
     <!-- SCORECARDS TAB (Owner, other people's records) -->
-    @if (ownerScorecards()) {
+    @if (ownerScorecards() && p.role !== 'owner') {
       <mat-tab label="Scorecards">
         <div class="emp-tab-content">
           <app-kpi-scorecards-panel

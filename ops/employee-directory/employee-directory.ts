@@ -194,18 +194,20 @@ export class EmployeeDirectoryPage {
 
   protected readonly visible = computed(() => {
     const term = this.search().trim().toLowerCase();
-    return this.people().filter((person) => {
-      if (!this.includeInactive() && !person.active) {
-        return false;
-      }
-      if (!term) {
-        return true;
-      }
-      return (
-        person.displayName.toLowerCase().includes(term) ||
-        (person.mobile ?? '').toLowerCase().includes(term)
-      );
-    });
+    return this.people()
+      .filter((person) => {
+        if (!this.includeInactive() && !person.active) {
+          return false;
+        }
+        if (!term) {
+          return true;
+        }
+        return (
+          person.displayName.toLowerCase().includes(term) ||
+          (person.mobile ?? '').toLowerCase().includes(term)
+        );
+      })
+      .sort((a, b) => Number(b.role === 'owner') - Number(a.role === 'owner'));
   });
 
   protected readonly columns = [

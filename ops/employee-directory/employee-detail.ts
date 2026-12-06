@@ -289,7 +289,8 @@ export class EmployeeDetailPage implements OnInit {
   protected readonly ownerScorecards = computed(() => !this.selfProfile() && this.isOwner());
 
   protected readonly tabs = computed(() => {
-    if (this.isManager()) {
+    const isSubjectOwner = this.person()?.role === 'owner';
+    if (this.isManager() && !isSubjectOwner) {
       return [
         { id: 'overview', label: 'Overview' },
         { id: 'pay', label: 'Pay' },
@@ -297,6 +298,13 @@ export class EmployeeDetailPage implements OnInit {
         { id: 'documents', label: 'Documents' },
         { id: 'leave', label: 'Leave' },
         ...(this.ownerScorecards() ? [{ id: 'scorecards', label: 'Scorecards' }] : []),
+        { id: 'history', label: 'History' },
+      ];
+    }
+    if (this.isManager() && isSubjectOwner) {
+      return [
+        { id: 'overview', label: 'Overview' },
+        { id: 'documents', label: 'Documents' },
         { id: 'history', label: 'History' },
       ];
     }
@@ -449,14 +457,15 @@ export class EmployeeDetailPage implements OnInit {
     if (!p) return;
     const tab = this.tabs()[this.selectedTabIndex()]?.id;
 
-    if (tab === 'pay' && this.isManager()) {
+    const isSubjectOwner = p.role === 'owner';
+    if (tab === 'pay' && this.isManager() && !isSubjectOwner) {
       this.loadPay();
       this.loadAllowances();
-    } else if (tab === 'loans' && this.isManager()) {
+    } else if (tab === 'loans' && this.isManager() && !isSubjectOwner) {
       this.loadLoans();
     } else if (tab === 'documents') {
       this.loadDocuments();
-    } else if (tab === 'leave') {
+    } else if (tab === 'leave' && !isSubjectOwner) {
       this.loadLeave();
     } else if (tab === 'history' && this.isManager()) {
       this.loadHistory();

@@ -153,7 +153,7 @@ export interface CreateEmployee {
   email: string;
   displayName: string;
   role: DirectoryRole;
-  hireDate: string;
+  hireDate?: string | null;
   mobile?: string | null;
   emergencyContactName?: string | null;
   emergencyContactPhone?: string | null;

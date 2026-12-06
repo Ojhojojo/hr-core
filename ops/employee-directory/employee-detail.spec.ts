@@ -426,4 +426,27 @@ describe('EmployeeDetailPage', () => {
     expect(host.textContent).toContain('Expires Jul 14, 2099');
     expect(host.textContent).toContain('Cycle ends Jul 14, 2099 · convertible to cash');
   });
+
+  it('hides employee payroll/HR tabs and employee-only overview fields when viewing an owner', async () => {
+    const ownerPerson: EmployeeCard = {
+      ...testEmployee,
+      id: 'p-owner',
+      role: 'owner',
+      displayName: 'Boss Owner',
+      email: 'boss@rakkiicars.ph',
+      branchId: null,
+      branchName: null,
+      hireDate: null,
+    };
+    const { host } = await mountDetail('owner', 'overview', ownerPerson);
+    const tabs = Array.from(host.querySelectorAll('[role="tab"]')).map((t) =>
+      t.textContent?.trim(),
+    );
+    expect(tabs).toEqual(['Overview', 'Documents', 'History']);
+    expect(host.textContent).toContain('All shops');
+    expect(host.textContent).toContain('Mobile');
+    expect(host.textContent).not.toContain('Employee number');
+    expect(host.textContent).not.toContain('PhilHealth');
+    expect(host.textContent).not.toContain('Emergency contact name');
+  });
 });

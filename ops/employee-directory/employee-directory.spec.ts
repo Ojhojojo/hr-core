@@ -4,10 +4,13 @@ import { provideZonelessChangeDetection } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
 import { Router } from '@angular/router';
+import { of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AuthMe, AuthService } from '@hr-host';
+import { AuthMe, AuthService, OpsConfirmService } from '@hr-host';
 import { EmployeeCard } from './employee-directory.api';
+import { DirectoryPersonDialog } from './employee-directory.dialogs';
 import { EmployeeDirectoryPage } from './employee-directory';
 
 const activePerson: EmployeeCard = {
@@ -337,5 +340,101 @@ describe('Employee directory', () => {
     expect(rows.some((text) => text.includes('Uses clock, missing pay rate'))).toBe(true);
     expect(rows.some((text) => text.includes('· Missing pay rate'))).toBe(false);
     expect(rows.some((text) => text.includes('Missing hire date'))).toBe(true);
+  });
+
+  it('sorts owner rows to the top while keeping relative order', async () => {
+    const ownerOne: EmployeeCard = {
+      ...activePerson,
+      id: 'p-owner-1',
+      role: 'owner',
+      displayName: 'Zara Owner',
+      branchId: null,
+    };
+    const ownerTwo: EmployeeCard = {
+      ...activePerson,
+      id: 'p-owner-2',
+      role: 'owner',
+      displayName: 'Abe Owner',
+      branchId: null,
+    };
+    const { fixture } = await mount('owner', [activePerson, ownerOne, ownerTwo]);
+    const component = fixture.componentInstance as unknown as {
+      visible: () => EmployeeCard[];
+    };
+    expect(component.visible().map((p) => p.id)).toEqual(['p-owner-1', 'p-owner-2', 'p-active']);
+  });
+
+  it('owner add for Owner hides employee-only sections and saves without hireDate', async () => {
+    const { http, fixture } = await mount('owner', [activePerson]);
+    const confirm = TestBed.inject(OpsConfirmService);
+    vi.spyOn(confirm, 'confirm').mockReturnValue(of({ confirmed: true, checked: false }));
+
+    const dialog = TestBed.inject(MatDialog);
+    dialog.open(DirectoryPersonDialog, {
+      data: {
+        mode: 'add',
+        isOwner: true,
+        shops: [{ id: 'branch-1', name: 'Roosevelt Main', kind: 'owned' }],
+        presetRole: 'owner',
+      },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.querySelector('input[name="employeeNo"]')).toBeNull();
+    expect(document.body.querySelector('input[name="tin"]')).toBeNull();
+    expect(document.body.querySelector('input[name="sss"]')).toBeNull();
+    expect(document.body.querySelector('input[name="hireDate"]')).toBeNull();
+    expect(document.body.querySelector('input[name="position"]')).toBeNull();
+    expect(document.body.querySelector('input[name="department"]')).toBeNull();
+    expect(document.body.querySelector('input[name="philHealth"]')).toBeNull();
+    expect(document.body.querySelector('input[name="pagIbig"]')).toBeNull();
+    expect(document.body.querySelector('input[name="emergencyContactName"]')).toBeNull();
+    expect(document.body.querySelector('mat-select[name="payBasis"]')).toBeNull();
+    expect(
+      document.body.querySelector('mat-checkbox[name="canCanvassAndPaySuppliers"]'),
+    ).toBeNull();
+    expect(document.body.querySelector('mat-checkbox[name="canOpenLoaPdf"]')).toBeNull();
+    expect(document.body.querySelector('mat-checkbox[name="canSeeLoaPesos"]')).toBeNull();
+    expect(document.body.querySelector('input[name="mobile"]')).toBeTruthy();
+
+    const name = document.body.querySelector('input[name="displayName"]') as HTMLInputElement;
+    name.value = 'Co Owner';
+    name.dispatchEvent(new Event('input'));
+    const email = document.body.querySelector('input[name="email"]') as HTMLInputElement;
+    email.value = 'co.owner@rakkiicars.ph';
+    email.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const form = document.body.querySelector('form#directory-person') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+
+    const post = http.expectOne(
+      (req) => req.method === 'POST' && req.url.includes('/api/employee-directory'),
+    );
+    expect(post.request.body).toEqual(
+      expect.objectContaining({
+        email: 'co.owner@rakkiicars.ph',
+        displayName: 'Co Owner',
+        role: 'owner',
+        hireDate: null,
+        allShops: true,
+        canCanvassAndPaySuppliers: true,
+        canOpenLoaPdf: true,
+        canSeeLoaPesos: true,
+        mustClock: false,
+      }),
+    );
+    expect(post.request.body.payBasis).toBeUndefined();
+    post.flush({
+      ...activePerson,
+      id: 'p-owner-new',
+      role: 'owner',
+      displayName: 'Co Owner',
+      email: 'co.owner@rakkiicars.ph',
+      hireDate: null,
+      branchId: null,
+    });
   });
 });
