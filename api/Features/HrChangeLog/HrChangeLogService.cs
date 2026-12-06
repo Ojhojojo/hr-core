@@ -7,6 +7,7 @@ namespace HrCore.Features.HrChangeLog;
 public static class HrChangeField
 {
     public const string StaffRole = "staff.role";
+    public const string StaffEmail = "staff.email";
     public const string StaffActive = "staff.active";
     public const string StaffPayBasis = "staff.pay_basis";
     public const string StaffRate = "staff.rate";

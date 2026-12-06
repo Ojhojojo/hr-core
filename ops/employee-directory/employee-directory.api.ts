@@ -44,13 +44,16 @@ export interface EmployeeCard {
   ratePhp?: number | null;
   /** Only present on the response to a deactivation. */
   deactivation?: DeactivationSummary | null;
-  /** Only present on the response to Add person: what happened to the invite. */
+  /** Only present on the response to Add person or a new email: what happened to the invite. */
   inviteStatus?: 'not_sent' | 'sent' | 'queued' | 'failed';
   inviteNote?: string | null;
 }
 
 /** The message shown after Add person saves, saying plainly whether an invite went out. */
 export function addPersonSavedMessage(card: EmployeeCard, email: string): string {
+  if (!email) {
+    return 'Person saved. No email yet, so no login or invite. Add one on their record when you have it.';
+  }
   switch (card.inviteStatus) {
     case 'sent':
       return `Person saved. Invite sent to ${email}.`;
@@ -150,7 +153,8 @@ export interface EmployeeDirectoryList {
 }
 
 export interface CreateEmployee {
-  email: string;
+  /** Optional. Without one the person is saved with no login and no invite. */
+  email?: string | null;
   displayName: string;
   role: DirectoryRole;
   hireDate?: string | null;
@@ -178,6 +182,10 @@ export interface CreateEmployee {
 }
 
 export interface UpdateEmployee {
+  /** Owner only. Sets or changes the email, and the login's email with it. */
+  email?: string;
+  /** With a new email: send the invite after saving. Nothing is sent unless true. */
+  sendInvite?: boolean;
   displayName?: string;
   mobile?: string | null;
   hireDate?: string | null;

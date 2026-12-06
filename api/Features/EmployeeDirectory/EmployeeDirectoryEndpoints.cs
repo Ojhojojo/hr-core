@@ -172,15 +172,15 @@ public static class EmployeeDirectoryEndpoints
         HrChangeLogService hr,
         CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(request.Email)
-            || string.IsNullOrWhiteSpace(request.DisplayName)
+        // Email is optional: a person without one is a normal staff record with no login yet.
+        if (string.IsNullOrWhiteSpace(request.DisplayName)
             || request.Role is null
             || !Enum.IsDefined(request.Role.Value)
             || (request.Role.Value != StaffRole.Owner && request.HireDate is null))
         {
             var error = request.Role == StaffRole.Owner
-                ? "Email, name, and role are required."
-                : "Email, name, role, and hire date are required.";
+                ? "Name and role are required."
+                : "Name, role, and hire date are required.";
             return Results.BadRequest(new { error });
         }
 
@@ -189,7 +189,8 @@ public static class EmployeeDirectoryEndpoints
             return Results.BadRequest(new { error = "Name must be 200 characters or fewer." });
         }
 
-        if (!IsValidEmail(request.Email))
+        var email = BlankToNull(request.Email);
+        if (email is not null && !IsValidEmail(email))
         {
             return Results.BadRequest(new { error = "Enter a valid email address." });
         }
@@ -232,7 +233,7 @@ public static class EmployeeDirectoryEndpoints
         var persisted = await StaffEndpoints.PersistStaffAsync(
             db,
             invite,
-            request.Email,
+            email,
             request.DisplayName,
             request.Role.Value,
             home.BranchId,
@@ -263,6 +264,7 @@ public static class EmployeeDirectoryEndpoints
         staff.PagIbig = BlankToNull(request.PagIbig);
 
         var actorId = actor?.Id;
+        hr.Record(actorId, staff.Id, HrChangeField.StaffEmail, null, staff.Profile.Email, refType: "directory");
         hr.Record(actorId, staff.Id, HrChangeField.StaffRole, null, staff.Role.ToString(), refType: "directory");
         hr.Record(
             actorId, staff.Id, HrChangeField.StaffHireDate, null,
@@ -308,6 +310,7 @@ public static class EmployeeDirectoryEndpoints
         HttpContext http,
         BranchResolver branches,
         IHrDb db,
+        IStaffInvite invite,
         HrChangeLogService hr,
         AttendanceService attendance,
         IStaffWorkHooks work,
@@ -357,6 +360,39 @@ public static class EmployeeDirectoryEndpoints
         }
 
         var before = DirectoryAuditSnapshot.From(staff);
+
+        // Set or change the email (Owner only). The login follows it, so validate and move it before anything is saved.
+        string? oldEmail = null;
+        string? newEmail = null;
+        if (request.Email is not null)
+        {
+            if (actor.Role != StaffRole.Owner)
+            {
+                return Forbidden("Only an owner can change an email.");
+            }
+
+            newEmail = request.Email.Trim().ToLowerInvariant();
+            if (!IsValidEmail(newEmail))
+            {
+                return Results.BadRequest(new { error = "Enter a valid email address." });
+            }
+
+            oldEmail = staff.Profile.Email;
+            if (string.Equals(oldEmail, newEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                newEmail = null;
+            }
+            else
+            {
+                if (await db.Profiles.AnyAsync(
+                        p => p.Id != staff.ProfileId && p.Email == newEmail, cancellationToken))
+                {
+                    return Results.Conflict(new { error = "That email is already on staff." });
+                }
+
+                staff.Profile.Email = newEmail;
+            }
+        }
 
         if (request.DisplayName is not null)
         {
@@ -626,7 +662,23 @@ public static class EmployeeDirectoryEndpoints
                 cancellationToken);
         }
 
+        if (newEmail is not null && !string.IsNullOrWhiteSpace(staff.Profile.AuthUserId))
+        {
+            // Last step before saving, so a rejected edit above never moves the login.
+            var moved = await invite.ChangeEmailAsync(staff.Profile.AuthUserId, newEmail, cancellationToken);
+            if (!moved.Ok)
+            {
+                return Results.Json(
+                    new { error = moved.Note ?? "Could not change the login email. Nothing was saved." },
+                    statusCode: StatusCodes.Status502BadGateway);
+            }
+        }
+
         RecordDirectoryChanges(hr, actor.Id, staff, before);
+        if (newEmail is not null)
+        {
+            hr.Record(actor.Id, staff.Id, HrChangeField.StaffEmail, oldEmail, newEmail);
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         if (deactivationTx is not null)
@@ -634,12 +686,30 @@ public static class EmployeeDirectoryEndpoints
             await deactivationTx.CommitAsync(cancellationToken);
         }
 
+        // Asked-for invite after the email is saved. A first email never sends on its own.
+        StaffInviteResult? sentInvite = null;
+        if (newEmail is not null && request.SendInvite == true)
+        {
+            sentInvite = await invite.InviteAsync(newEmail, staff.Profile.DisplayName, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(sentInvite.AuthUserId)
+                && !string.Equals(staff.Profile.AuthUserId, sentInvite.AuthUserId, StringComparison.Ordinal))
+            {
+                staff.Profile.AuthUserId = sentInvite.AuthUserId;
+                await db.SaveChangesAsync(cancellationToken);
+            }
+        }
+
         var onLeave = await IsOnLeaveTodayAsync(db, staff.Id, cancellationToken);
         var card = ToCard(
             staff,
             onLeave,
             revealPayAndAccess: actor.Role == StaffRole.Owner);
-        return Results.Ok(card with { Deactivation = deactivation });
+        return Results.Ok(card with
+        {
+            Deactivation = deactivation,
+            InviteStatus = sentInvite is null ? null : InviteStatusOf(sentInvite),
+            InviteNote = sentInvite?.Note
+        });
     }
 
     private static async Task<(Guid? BranchId, IResult? Error)> ResolveCreateHomeAsync(
@@ -1106,7 +1176,8 @@ public sealed record EmployeeDirectoryCard(
 
 public sealed class CreateEmployeeDirectoryRequest
 {
-    public string Email { get; set; } = "";
+    /// <summary>Optional. Without one the person is saved with no login and no invite.</summary>
+    public string? Email { get; set; }
     public string DisplayName { get; set; } = "";
     public StaffRole? Role { get; set; }
     public DateOnly? HireDate { get; set; }
@@ -1136,6 +1207,12 @@ public sealed class CreateEmployeeDirectoryRequest
 
 public sealed class UpdateEmployeeDirectoryRequest
 {
+    /// <summary>Owner-only. Sets or changes the email (and the login's email). Null means not changed.</summary>
+    public string? Email { get; set; }
+
+    /// <summary>Send the ops-access invite after the email is saved. Off unless true.</summary>
+    public bool? SendInvite { get; set; }
+
     public string? DisplayName { get; set; }
     public string? Mobile { get; set; }
     public DateOnly? HireDate { get; set; }

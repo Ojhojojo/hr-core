@@ -129,18 +129,18 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                 />
                 <mat-error>Name is required.</mat-error>
               </mat-form-field>
-              @if (data.mode === 'add') {
+              @if (data.mode === 'add' || data.isOwner) {
                 <mat-form-field appearance="outline">
-                  <mat-label>Email</mat-label>
+                  <mat-label>Email (optional)</mat-label>
                   <input
                     matInput
                     name="email"
                     type="email"
                     [(ngModel)]="email"
-                    required
                     email
                     autocomplete="off"
                   />
+                  <mat-hint>No email yet? Add one later to give them a login.</mat-hint>
                   <mat-error>Enter a valid email.</mat-error>
                 </mat-form-field>
               } @else {
@@ -152,7 +152,7 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                     [value]="data.person?.email ?? ''"
                     disabled
                   />
-                  <mat-hint>Sign-in email can't be changed here.</mat-hint>
+                  <mat-hint>Only an owner can change the email.</mat-hint>
                 </mat-form-field>
               }
               @if (role !== 'owner') {
@@ -598,7 +598,7 @@ export class DirectoryPersonDialog {
   protected readonly saving = signal(false);
   protected readonly error = signal('');
   protected displayName = this.data.person?.displayName ?? '';
-  protected email = '';
+  protected email = this.data.person?.email ?? '';
   protected role: DirectoryRole = this.data.person?.role ?? this.data.presetRole ?? 'technician';
   protected subrole: string | null = this.data.person?.subrole ?? null;
   protected accessKey: string | null = accessValueFor(
@@ -834,16 +834,15 @@ export class DirectoryPersonDialog {
       }
       const email = this.email.trim();
       const isSubjectOwner = this.role === 'owner';
-      if (!email || (!isSubjectOwner && !this.hireDate)) {
-        this.error.set(
-          isSubjectOwner
-            ? 'Name and email are required.'
-            : 'Name, email, and hire date are required.',
-        );
+      if (!isSubjectOwner && !this.hireDate) {
+        this.error.set(isSubjectOwner ? 'Name is required.' : 'Name and hire date are required.');
         this.saving.set(false);
         return;
       }
-      const addError = personFieldError({ email, tin: isSubjectOwner ? '' : this.tin });
+      const addError = personFieldError({
+        email: email || undefined,
+        tin: isSubjectOwner ? '' : this.tin,
+      });
       if (addError) {
         this.error.set(addError);
         this.saving.set(false);
@@ -851,7 +850,7 @@ export class DirectoryPersonDialog {
       }
       const allShops = isSubjectOwner && this.branchId === '' && this.data.shops.length > 0;
       const body = {
-        email,
+        email: email || null,
         displayName,
         role: this.role,
         hireDate: isSubjectOwner ? null : this.hireDate,
@@ -885,6 +884,21 @@ export class DirectoryPersonDialog {
       };
       // Like saving a quote: ask before emailing. Nothing is emailed unless the box is ticked.
       this.saving.set(false);
+      if (!email) {
+        // No email, no login and no invite. They can be given one later on their record.
+        this.saving.set(true);
+        this.api.create(body).subscribe({
+          next: (card) => {
+            this.saving.set(false);
+            this.ref.close(addPersonSavedMessage(card, ''));
+          },
+          error: (err: unknown) => {
+            this.error.set(apiErrorMessage(err));
+            this.saving.set(false);
+          },
+        });
+        return;
+      }
       this.confirm
         .confirm({
           title: 'Add person?',
@@ -927,7 +941,18 @@ export class DirectoryPersonDialog {
     }
 
     const isSubjectOwner = this.role === 'owner';
-    const editError = personFieldError({ tin: isSubjectOwner ? '' : this.tin });
+    const newEmail = this.email.trim();
+    const emailChanged =
+      this.data.isOwner && newEmail.toLowerCase() !== (person.email ?? '').toLowerCase();
+    if (emailChanged && !newEmail) {
+      this.error.set("An email can't be removed. Enter the new email, or leave it as it was.");
+      this.saving.set(false);
+      return;
+    }
+    const editError = personFieldError({
+      email: emailChanged ? newEmail : undefined,
+      tin: isSubjectOwner ? '' : this.tin,
+    });
     if (editError) {
       this.error.set(editError);
       this.saving.set(false);
@@ -948,72 +973,98 @@ export class DirectoryPersonDialog {
       (isSubjectOwner ? true : this.canSeeLoaPesos) !== this.initialSnapshot.canSeeLoaPesos ||
       this.mustClock !== this.initialSnapshot.mustClock;
 
-    this.api
-      .update(person.id, {
-        displayName,
-        mobile: this.mobile.trim(),
-        ...(isSubjectOwner
-          ? {}
-          : {
-              hireDate: this.hireDate || null,
-              emergencyContactName: this.emergencyName.trim(),
-              emergencyContactPhone: this.emergencyPhone.trim(),
-              position: this.position.trim(),
-              department: this.department.trim(),
-              employeeNo: this.employeeNo.trim(),
-              tin: this.tin.trim(),
-              sss: this.sss.trim(),
-              philHealth: this.philHealth.trim(),
-              pagIbig: this.pagIbig.trim(),
-              registeredAddress: this.registeredAddress.trim(),
-              zipCode: this.zipCode.trim(),
-              birthDate: this.birthDate || null,
-              clearBirthDate: !this.birthDate,
-              restDays: [...this.restDays].sort((left, right) => left - right),
-              ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
-            }),
-        ...(this.data.isOwner
-          ? {
-              role: this.role,
-              ...(isSubjectOwner
-                ? {}
-                : {
-                    separationDate: this.separationDate || null,
-                    separationReason: this.separationReason.trim(),
-                  }),
-              ...(accessDirty
-                ? {
-                    branchId: isSubjectOwner && !this.branchId ? null : this.branchId || null,
-                    clearHomeBranch: isSubjectOwner && !this.branchId,
-                    subrole: this.subrole ?? null,
-                    canCanvassAndPaySuppliers: isSubjectOwner
-                      ? true
-                      : this.canCanvassAndPaySuppliers,
-                    canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
-                    canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
-                    mustClock: isSubjectOwner ? false : this.mustClock,
-                  }
-                : {}),
-              ...(payDirty
-                ? {
-                    payBasis: this.payBasis,
-                    ratePhp: rate,
-                    clearPayBasis: !this.payBasis,
-                    clearRate: rate == null,
-                  }
-                : {}),
-            }
-          : {}),
+    const submitUpdate = (sendInvite: boolean) =>
+      this.api
+        .update(person.id, {
+          displayName,
+          ...(emailChanged ? { email: newEmail, sendInvite } : {}),
+          mobile: this.mobile.trim(),
+          ...(isSubjectOwner
+            ? {}
+            : {
+                hireDate: this.hireDate || null,
+                emergencyContactName: this.emergencyName.trim(),
+                emergencyContactPhone: this.emergencyPhone.trim(),
+                position: this.position.trim(),
+                department: this.department.trim(),
+                employeeNo: this.employeeNo.trim(),
+                tin: this.tin.trim(),
+                sss: this.sss.trim(),
+                philHealth: this.philHealth.trim(),
+                pagIbig: this.pagIbig.trim(),
+                registeredAddress: this.registeredAddress.trim(),
+                zipCode: this.zipCode.trim(),
+                birthDate: this.birthDate || null,
+                clearBirthDate: !this.birthDate,
+                restDays: [...this.restDays].sort((left, right) => left - right),
+                ...(this.restDays.length === 0 ? { clearRestDays: true } : {}),
+              }),
+          ...(this.data.isOwner
+            ? {
+                role: this.role,
+                ...(isSubjectOwner
+                  ? {}
+                  : {
+                      separationDate: this.separationDate || null,
+                      separationReason: this.separationReason.trim(),
+                    }),
+                ...(accessDirty
+                  ? {
+                      branchId: isSubjectOwner && !this.branchId ? null : this.branchId || null,
+                      clearHomeBranch: isSubjectOwner && !this.branchId,
+                      subrole: this.subrole ?? null,
+                      canCanvassAndPaySuppliers: isSubjectOwner
+                        ? true
+                        : this.canCanvassAndPaySuppliers,
+                      canOpenLoaPdf: isSubjectOwner ? true : this.canOpenLoaPdf,
+                      canSeeLoaPesos: isSubjectOwner ? true : this.canSeeLoaPesos,
+                      mustClock: isSubjectOwner ? false : this.mustClock,
+                    }
+                  : {}),
+                ...(payDirty
+                  ? {
+                      payBasis: this.payBasis,
+                      ratePhp: rate,
+                      clearPayBasis: !this.payBasis,
+                      clearRate: rate == null,
+                    }
+                  : {}),
+              }
+            : {}),
+        })
+        .subscribe({
+          next: (card) => {
+            this.saving.set(false);
+            this.ref.close(emailChanged ? addPersonSavedMessage(card, newEmail) : true);
+          },
+          error: (err: unknown) => {
+            this.error.set(apiErrorMessage(err));
+            this.saving.set(false);
+          },
+        });
+
+    if (!emailChanged) {
+      submitUpdate(false);
+      return;
+    }
+    // Same as Add person: ask before emailing. Nothing is emailed unless the box is ticked.
+    this.saving.set(false);
+    this.confirm
+      .confirm({
+        title: 'Save new email?',
+        message: `Sets ${displayName}'s email to ${newEmail}.`,
+        confirmLabel: 'Save',
+        checkboxLabel: `Email the invite to ${newEmail}`,
+        checkboxHint:
+          'Leave unchecked to save without an invite. You can send it later from Admin → Team → Resend invite.',
+        checkboxDefault: false,
       })
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.ref.close(true);
-        },
-        error: (err: unknown) => {
-          this.error.set(apiErrorMessage(err));
-          this.saving.set(false);
-        },
+      .subscribe((result) => {
+        if (!result.confirmed) {
+          return;
+        }
+        this.saving.set(true);
+        submitUpdate(result.checked === true);
       });
   }
 }

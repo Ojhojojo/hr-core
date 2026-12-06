@@ -22,6 +22,7 @@ export interface HrChangeLogList {
 
 /** Dotted keys written by HrChangeField on the API. Unknown keys fall back to the raw key. */
 const FIELD_LABELS: Record<string, string> = {
+  'staff.email': 'Email',
   'staff.role': 'Role',
   'staff.subrole': 'Access',
   'staff.active': 'Active',
