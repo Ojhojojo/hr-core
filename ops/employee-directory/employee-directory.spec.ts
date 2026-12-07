@@ -484,6 +484,53 @@ describe('Employee directory', () => {
     expect(page.canDeactivatePerson(ownerPerson)).toBe(false);
   });
 
+  it('opens the ?edit=<id> person once, clears the param, and does not reopen on reload', async () => {
+    const navigate = vi.fn();
+    await TestBed.configureTestingModule({
+      imports: [EmployeeDirectoryPage],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: AuthService, useValue: { me: signal(me('owner')) } },
+        { provide: Router, useValue: { navigate } },
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ edit: activePerson.id }) } },
+        },
+      ],
+    }).compileComponents();
+
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EmployeeDirectoryPage);
+    fixture.detectChanges();
+    http
+      .expectOne((req) => req.url.includes('/api/employee-directory'))
+      .flush({ headcount: 1, items: [activePerson], configHealth: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(navigate).toHaveBeenCalledWith(
+      [],
+      expect.objectContaining({ queryParams: { edit: null }, replaceUrl: true }),
+    );
+    expect(document.body.querySelector('form#directory-person')).not.toBeNull();
+    TestBed.inject(MatDialog).closeAll();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    (fixture.componentInstance as unknown as { reload: () => void }).reload();
+    http
+      .expectOne((req) => req.url.includes('/api/employee-directory'))
+      .flush({ headcount: 1, items: [activePerson], configHealth: [] });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(document.body.querySelector('form#directory-person')).toBeNull();
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+
   it('prevents shop-scoped owner from editing or deactivating an All-shops owner', async () => {
     const allShopsOwner: EmployeeCard = {
       ...activePerson,
