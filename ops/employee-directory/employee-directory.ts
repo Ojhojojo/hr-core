@@ -288,6 +288,8 @@ export class EmployeeDirectoryPage {
     this.reload();
   }
 
+  private editLinkHandled = false;
+
   reload(): void {
     this.loading.set(true);
     this.api.list(this.includeInactive(), this.search()).subscribe({
@@ -298,7 +300,15 @@ export class EmployeeDirectoryPage {
         this.headcountLoaded.set(true);
         this.loading.set(false);
         const editId = this.route?.snapshot.queryParamMap.get('edit');
-        if (editId) {
+        if (editId && !this.editLinkHandled) {
+          this.editLinkHandled = true;
+          // One-shot deep link: drop it so later reloads (e.g. after saving) never reopen it.
+          void this.router.navigate([], {
+            relativeTo: this.route,
+            queryParams: { edit: null },
+            queryParamsHandling: 'merge',
+            replaceUrl: true,
+          });
           const match = body.items.find((p) => p.id === editId);
           if (match && this.canEditPerson(match)) {
             this.beginEdit(match);

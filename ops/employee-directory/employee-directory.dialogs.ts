@@ -238,10 +238,10 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                         <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
                       }
                     </mat-select>
-                    @if (selectedAccessHint()) {
-                      <mat-hint>{{ selectedAccessHint() }}</mat-hint>
-                    }
                   </mat-form-field>
+                  @if (selectedAccessHint()) {
+                    <p class="dir-span-2 dir-field-hint">{{ selectedAccessHint() }}</p>
+                  }
                 } @else {
                   <mat-form-field appearance="outline">
                     <mat-label>Access</mat-label>
@@ -259,8 +259,10 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                       <mat-option value="owner">Owner</mat-option>
                     }
                   </mat-select>
-                  <mat-hint>{{ roleHint(role) }}</mat-hint>
                 </mat-form-field>
+                @if (roleHint(role)) {
+                  <p class="dir-span-2 dir-field-hint">{{ roleHint(role) }}</p>
+                }
               } @else {
                 <mat-form-field appearance="outline">
                   <mat-label>Role</mat-label>
@@ -295,10 +297,10 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
                       <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
                     }
                   </mat-select>
-                  @if (selectedSubroleHint()) {
-                    <mat-hint>{{ selectedSubroleHint() }}</mat-hint>
-                  }
                 </mat-form-field>
+                @if (selectedSubroleHint()) {
+                  <p class="dir-span-2 dir-field-hint">{{ selectedSubroleHint() }}</p>
+                }
               }
               @if (data.isOwner && role !== 'owner') {
                 <div class="dir-span-2 dir-perms-block">
@@ -566,6 +568,12 @@ const ROLE_HINTS: Record<DirectoryRole, string> = {
       flex-direction: column;
       gap: var(--space-2);
       margin-top: var(--space-1);
+    }
+
+    .dir-field-hint {
+      margin: 0 var(--space-3) var(--space-2);
+      font-size: 0.75rem;
+      color: var(--ops-muted, #5b6178);
     }
 
     .dir-perm-hinted {
