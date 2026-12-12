@@ -122,6 +122,15 @@ describe('Employee directory', () => {
     expect(host.querySelector('ops-page-header')?.textContent).toContain('1 active');
   });
 
+  it('shows Access in the Role column and Position in its own column', async () => {
+    const { host } = await mount('technician');
+    const cells = Array.from(host.querySelectorAll('tr.mat-mdc-row td')).map((c) =>
+      (c.textContent ?? '').trim(),
+    );
+    expect(cells).toContain('Lead painter');
+    expect(cells).toContain('Workshop board');
+  });
+
   it('hides inactive people until include inactive is on', async () => {
     const { http, fixture, host } = await mount('technician');
     expect(host.textContent).toContain('Include inactive');
