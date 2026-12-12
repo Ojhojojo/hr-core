@@ -248,12 +248,8 @@ export class EmployeeDirectoryPage {
     }
   }
 
-  protected roleLabel(
-    role: DirectoryRole,
-    subrole?: string | null,
-    position?: string | null,
-  ): string {
-    return personRoleLabel(role, subrole, position);
+  protected roleLabel(role: DirectoryRole, subrole?: string | null): string {
+    return personRoleLabel(role, subrole);
   }
 
   protected statusKey(person: EmployeeCard): DirectoryStatus {

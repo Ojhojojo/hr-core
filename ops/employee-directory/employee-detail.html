@@ -98,11 +98,7 @@
           <ops-key-value-grid>
             <ops-key-value
               label="Role"
-              [value]="
-                p.role === 'owner'
-                  ? roleLabel(p.role, p.subrole)
-                  : roleLabel(p.role, p.subrole, p.position)
-              "
+              [value]="roleLabel(p.role, p.subrole)"
             />
             @if (p.role === 'owner') {
               <ops-key-value label="Home shop" [value]="p.branchName || 'All shops'" />

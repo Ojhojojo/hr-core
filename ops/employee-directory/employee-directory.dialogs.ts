@@ -60,16 +60,8 @@ export const DIRECTORY_ROLE_LABELS: Record<DirectoryRole, string> = {
   sales: 'Sales',
 };
 
-/** Prefer Position, then Access (subrole) label; hide internal base roles from staff views. */
-export function personRoleLabel(
-  role: DirectoryRole,
-  subrole?: string | null,
-  position?: string | null,
-): string {
-  const titled = (position ?? '').trim();
-  if (titled) {
-    return titled;
-  }
+/** Access label (subrole, else base role). Never Position: that is a separate free-text job title. */
+export function personRoleLabel(role: DirectoryRole, subrole?: string | null): string {
   const normalized = (subrole ?? '').trim().toLowerCase();
   if (normalized && subroleOptionsForRole(role).some((opt) => opt.value === normalized)) {
     return subroleLabel(normalized);

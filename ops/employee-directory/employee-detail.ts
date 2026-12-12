@@ -1037,12 +1037,8 @@ export class EmployeeDetailPage implements OnInit {
     return p.active ? STATUS_LABELS.active : STATUS_LABELS.inactive;
   }
 
-  protected roleLabel(
-    role: DirectoryRole,
-    subrole?: string | null,
-    position?: string | null,
-  ): string {
-    return personRoleLabel(role, subrole, position);
+  protected roleLabel(role: DirectoryRole, subrole?: string | null): string {
+    return personRoleLabel(role, subrole);
   }
 
   protected docLabel(type: EmploymentDocType): string {
