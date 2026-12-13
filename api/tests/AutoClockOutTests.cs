@@ -58,7 +58,7 @@ public sealed class AutoClockOutTests
         db.AttendancePunches.Add(punch);
         await db.SaveChangesAsync();
 
-        var closed = await service.AutoCloseOpenPunchesAsync(Manila(1, 23, 10), CancellationToken.None);
+        var closed = await service.AutoCloseOpenPunchesAsync(Manila(1, 22, 10), CancellationToken.None);
 
         Assert.Equal(1, closed);
         var saved = await db.AttendancePunches.SingleAsync();
@@ -76,12 +76,12 @@ public sealed class AutoClockOutTests
     {
         var (db, service, staff, branch) = await SetupAsync();
         await using var _ = db;
-        db.AttendancePunches.Add(Open(staff, branch, Manila(1, 18)));
+        db.AttendancePunches.Add(Open(staff, branch, Manila(1, 19)));
         await db.SaveChangesAsync();
 
-        await service.AutoCloseOpenPunchesAsync(Manila(1, 23, 1), CancellationToken.None);
+        await service.AutoCloseOpenPunchesAsync(Manila(1, 22, 1), CancellationToken.None);
 
-        Assert.Equal(Manila(1, 23), (await db.AttendancePunches.SingleAsync()).OutAtUtc);
+        Assert.Equal(Manila(1, 22), (await db.AttendancePunches.SingleAsync()).OutAtUtc);
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public sealed class AutoClockOutTests
         db.AttendancePunches.Add(Open(staff, branch, Manila(1, 8)));
         await db.SaveChangesAsync();
 
-        var closed = await service.AutoCloseOpenPunchesAsync(Manila(1, 22, 59), CancellationToken.None);
+        var closed = await service.AutoCloseOpenPunchesAsync(Manila(1, 21, 59), CancellationToken.None);
 
         Assert.Equal(0, closed);
         Assert.Null((await db.AttendancePunches.SingleAsync()).OutAtUtc);
