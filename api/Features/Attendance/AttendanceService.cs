@@ -358,7 +358,7 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
                 continue;
             }
 
-            var reason = $"Auto clock-out at {ManilaTime.ToLocal(outAt):h:mm tt}. Not clocked out by {AutoClockOutTime:h:mm tt}.";
+            var reason = $"Auto clock-out ({AutoClockOutTime:h tt})";
             await ApplyCloseAsync(punch, outAt, reason, cancellationToken);
             db.HrChangeLogs.Add(new Domain.HrChangeLog
             {
