@@ -313,7 +313,7 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
     }
 
     /// <summary>Manila wall-clock time after which anyone still clocked in is clocked out by the system.</summary>
-    public static readonly TimeOnly AutoClockOutTime = new(23, 0);
+    public static readonly TimeOnly AutoClockOutTime = new(22, 0);
 
     public const string AutoCloseChangeValue = "auto";
 
@@ -378,7 +378,7 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
         return closed;
     }
 
-    /// <summary>The first cutoff (Manila 11 PM) strictly after the clock-in.</summary>
+    /// <summary>The first cutoff (Manila 10 PM) strictly after the clock-in.</summary>
     public static DateTime NextAutoCloseCutoffUtc(DateTime inAtUtc)
     {
         var local = ManilaTime.ToLocal(inAtUtc);
