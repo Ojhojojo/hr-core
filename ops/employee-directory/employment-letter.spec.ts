@@ -79,6 +79,9 @@ describe('employment letter PDF helpers', () => {
 
 describe('EmploymentLetterDialog', () => {
   afterEach(() => {
+    clearLetterheadLogoCache();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     TestBed.inject(HttpTestingController).verify();
     TestBed.resetTestingModule();
     document.querySelectorAll('.cdk-overlay-container').forEach((el) => el.remove());
@@ -93,6 +96,10 @@ describe('EmploymentLetterDialog', () => {
         provideNoopAnimations(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: HR_PRINT_LETTERHEAD,
+          useValue: { logoUrl: null, logoAlt: null, shortAddress: null },
+        },
         {
           provide: MAT_DIALOG_DATA,
           useValue: {
@@ -141,6 +148,10 @@ describe('EmploymentLetterDialog', () => {
         provideNoopAnimations(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        {
+          provide: HR_PRINT_LETTERHEAD,
+          useValue: { logoUrl: null, logoAlt: null, shortAddress: null },
+        },
         {
           provide: MAT_DIALOG_DATA,
           useValue: {
@@ -221,6 +232,73 @@ describe('EmploymentLetterDialog', () => {
       'Rakkii Cars',
     );
     clearLetterheadLogoCache();
+  });
+
+  it('preloads logoUrl and embeds the badge when saving a branded letter PDF', async () => {
+    const pngBytes = Uint8Array.from(atob(TINY_PNG_DATA_URL.split(',')[1]), (c) => c.charCodeAt(0));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'image/png' }),
+        arrayBuffer: async () => pngBytes.buffer,
+      }),
+    );
+
+    const close = vi.fn();
+    await TestBed.configureTestingModule({
+      imports: [EmploymentLetterDialog],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: HR_PRINT_LETTERHEAD,
+          useValue: {
+            logoUrl: '/brand-badge.png',
+            logoAlt: 'Shop Badge',
+            shortAddress: () => '249 Short St.',
+          },
+        },
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            kind: 'coe',
+            person,
+            shop: { ...shop, email: 'hr@example.com' },
+            payBasis: 'daily',
+            ratePhp: 750,
+          },
+        },
+        { provide: MatDialogRef, useValue: { close } },
+      ],
+    }).compileComponents();
+
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(EmploymentLetterDialog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    (document.body.querySelector('button[name="saveLetter"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    let saveReq: ReturnType<HttpTestingController['expectOne']> | undefined;
+    await vi.waitFor(() => {
+      const matches = http.match(
+        (req) => req.method === 'POST' && req.url === '/api/employee-directory/p-1/documents',
+      );
+      expect(matches).toHaveLength(1);
+      saveReq = matches[0];
+    });
+    const file = (saveReq!.request.body as FormData).get('file') as File;
+    const pdfContent = new TextDecoder('latin1').decode(await file.arrayBuffer());
+    expect(pdfContent).toContain('/Subtype /Image');
+
+    saveReq!.flush({ id: 'doc-branded' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(close).toHaveBeenCalledWith(true);
   });
 });
 

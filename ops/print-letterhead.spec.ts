@@ -28,13 +28,16 @@ const TINY_PNG_DATA_URL =
 })
 class LetterheadHost {
   readonly head = signal<PrintLetterhead>(
-    buildPrintLetterhead({
-      tradingName: 'Harbor Lane',
-      legalName: 'Harbor Lane Motors OPC',
-      address: '1 Harbor Road',
-      phone: '0917-111-2222',
-      email: 'desk@example.com',
-    }),
+    buildPrintLetterhead(
+      {
+        tradingName: 'Harbor Lane',
+        legalName: 'Harbor Lane Motors OPC',
+        address: '1 Harbor Road',
+        phone: '0917-111-2222',
+        email: 'desk@example.com',
+      },
+      { logoUrl: null, logoAlt: null, shortAddress: null },
+    ),
   );
   readonly failed = signal(false);
 }
@@ -48,7 +51,7 @@ describe('print-letterhead', () => {
   });
 
   it('builds a text-only letterhead with no hard-coded branding when no config is supplied', () => {
-    const empty = buildPrintLetterhead(null, null);
+    const empty = buildPrintLetterhead(null, {});
     expect(empty.title).toBe('');
     expect(empty.legal).toBe('');
     expect(empty.contact).toBe('');
@@ -62,7 +65,7 @@ describe('print-letterhead', () => {
         phone: '0917-111-2222',
         email: 'desk@example.com',
       },
-      { logoUrl: null },
+      { logoUrl: null, logoAlt: null, shortAddress: null },
     );
     expect(head.title).toBe('Harbor Lane');
     expect(head.legal).toBe('Harbor Lane Motors OPC');

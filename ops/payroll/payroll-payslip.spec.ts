@@ -402,6 +402,10 @@ describe('PayslipDialog', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         {
+          provide: HR_PRINT_LETTERHEAD,
+          useValue: { logoUrl: null, logoAlt: null, shortAddress: null },
+        },
+        {
           provide: MAT_DIALOG_DATA,
           useValue: { shop, year: 2026, rows: [] },
         },

@@ -57,12 +57,19 @@ export function clearLetterheadLogoCache(): void {
 export function resolvePrintLetterheadConfig(
   injectedConfig?: HrPrintLetterheadConfig | null,
 ): HrPrintLetterheadConfig {
+  if (injectedConfig != null) {
+    return {
+      logoUrl: injectedConfig.logoUrl ?? null,
+      logoAlt: injectedConfig.logoAlt ?? null,
+      shortAddress: injectedConfig.shortAddress ?? null,
+    };
+  }
   const hostModule = hrHost as { printLetterhead?: HrPrintLetterheadConfig };
   const hostConfig = hostModule.printLetterhead;
   return {
-    logoUrl: injectedConfig?.logoUrl ?? hostConfig?.logoUrl ?? null,
-    logoAlt: injectedConfig?.logoAlt ?? hostConfig?.logoAlt ?? null,
-    shortAddress: injectedConfig?.shortAddress ?? hostConfig?.shortAddress ?? null,
+    logoUrl: hostConfig?.logoUrl ?? null,
+    logoAlt: hostConfig?.logoAlt ?? null,
+    shortAddress: hostConfig?.shortAddress ?? null,
   };
 }
 
