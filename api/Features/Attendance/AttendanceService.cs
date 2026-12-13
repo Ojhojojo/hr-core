@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using HrCore.Features.HrChangeLog;
 using HrCore.Features.Payroll;
 using HrCore.Features.Staff;
 using Microsoft.EntityFrameworkCore;
@@ -309,6 +310,93 @@ public sealed class AttendanceService(IHrDb db, IFileStore files, OvertimeServic
         punch.OutAtUtc = outAtUtc;
         punch.CloseReason = reason;
         await overtime.SyncPunchClaimsForPunchesAsync([punch], cancellationToken);
+    }
+
+    /// <summary>Manila wall-clock time after which anyone still clocked in is clocked out by the system.</summary>
+    public static readonly TimeOnly AutoClockOutTime = new(23, 0);
+
+    public const string AutoCloseChangeValue = "auto";
+
+    /// <summary>
+    /// Closes every punch still open past the nightly cutoff, so a forgotten clock-out never waits on the owner or GM.
+    /// The clock-out is the branch shift end when that falls after the clock-in, otherwise the cutoff. The reason
+    /// marks it as automatic on Attendance, and the HR log records it with no actor. A person with a locked
+    /// payroll period is left open. Returns how many were closed.
+    /// </summary>
+    public async Task<int> AutoCloseOpenPunchesAsync(DateTime utcNow, CancellationToken cancellationToken)
+    {
+        var open = await db.AttendancePunches
+            .Include(p => p.Branch)
+            .Where(p => p.OutAtUtc == null)
+            .ToListAsync(cancellationToken);
+
+        var closed = 0;
+        foreach (var punch in open)
+        {
+            var cutoffUtc = NextAutoCloseCutoffUtc(punch.InAtUtc);
+            if (utcNow < cutoffUtc)
+            {
+                continue;
+            }
+
+            var outAt = AutoCloseOutUtc(punch.InAtUtc, punch.Branch.ShiftEnd, cutoffUtc);
+            var overlapsLater = await db.AttendancePunches.AsNoTracking()
+                .AnyAsync(
+                    p => p.StaffId == punch.StaffId
+                         && p.Id != punch.Id
+                         && p.InAtUtc > punch.InAtUtc
+                         && p.InAtUtc < outAt,
+                    cancellationToken);
+            if (overlapsLater
+                || await PayrollRunService.IsPeriodLockedAsync(
+                    db,
+                    punch.StaffId,
+                    ManilaTime.ToManilaDate(punch.InAtUtc),
+                    ManilaTime.ToManilaDate(outAt),
+                    cancellationToken))
+            {
+                continue;
+            }
+
+            var reason = $"Auto clock-out ({AutoClockOutTime:h tt})";
+            await ApplyCloseAsync(punch, outAt, reason, cancellationToken);
+            db.HrChangeLogs.Add(new Domain.HrChangeLog
+            {
+                Id = Guid.NewGuid(),
+                ActorStaffId = null,
+                SubjectStaffId = punch.StaffId,
+                AtUtc = utcNow,
+                Field = HrChangeField.AttendancePunchClose,
+                NewValue = AutoCloseChangeValue,
+                RefType = "attendance_punch",
+                RefId = punch.Id
+            });
+            await db.SaveChangesAsync(cancellationToken);
+            closed++;
+        }
+
+        return closed;
+    }
+
+    /// <summary>The first cutoff (Manila 11 PM) strictly after the clock-in.</summary>
+    public static DateTime NextAutoCloseCutoffUtc(DateTime inAtUtc)
+    {
+        var local = ManilaTime.ToLocal(inAtUtc);
+        var cutoff = local.Date.Add(AutoClockOutTime.ToTimeSpan());
+        if (cutoff <= local)
+        {
+            cutoff = cutoff.AddDays(1);
+        }
+
+        return TimeZoneInfo.ConvertTimeToUtc(cutoff, ManilaTime.Zone);
+    }
+
+    /// <summary>Shift end on the clock-in day when it falls after the clock-in and before the cutoff, else the cutoff.</summary>
+    public static DateTime AutoCloseOutUtc(DateTime inAtUtc, TimeOnly shiftEnd, DateTime cutoffUtc)
+    {
+        var local = ManilaTime.ToLocal(inAtUtc);
+        var shiftEndUtc = TimeZoneInfo.ConvertTimeToUtc(local.Date.Add(shiftEnd.ToTimeSpan()), ManilaTime.Zone);
+        return shiftEndUtc > inAtUtc && shiftEndUtc < cutoffUtc ? shiftEndUtc : cutoffUtc;
     }
 
     public async Task<AttendancePunchDto> ReviewAsync(
