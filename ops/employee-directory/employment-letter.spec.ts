@@ -6,6 +6,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ShopInfo } from '@hr-host';
+import { HR_PRINT_LETTERHEAD, clearLetterheadLogoCache } from '../print-letterhead';
 import {
   EmploymentLetterDialog,
   buildEmploymentLetterPdf,
@@ -15,6 +16,9 @@ import {
   formatLetterRate,
   letterParagraphs,
 } from './employment-letter';
+
+const TINY_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 import { EmployeeCard } from './employee-directory.api';
 
 const shop: ShopInfo = {
@@ -46,10 +50,11 @@ describe('employment letter PDF helpers', () => {
     const draft = emptyLetterDraft({
       kind: 'coe',
       person,
-      shop,
+      shop: { ...shop, email: 'hr@example.com' },
       payBasis: 'daily',
       ratePhp: 750,
     });
+    expect(draft.email).toBe('hr@example.com');
     expect(letterFileName(draft)).toBe('coe-int-qa-sales.pdf');
     expect(letterParagraphs(draft).join(' ')).toContain('Int QA Sales');
     expect(letterParagraphs(draft).join(' ')).toContain('PHP 750');
@@ -57,6 +62,12 @@ describe('employment letter PDF helpers', () => {
     const blob = buildEmploymentLetterPdf(draft);
     expect(blob.type).toBe('application/pdf');
     expect(blob.size).toBeGreaterThan(100);
+
+    const brandedBlob = buildEmploymentLetterPdf(draft, TINY_PNG_DATA_URL);
+    expect(brandedBlob.type).toBe('application/pdf');
+    expect(brandedBlob.size).toBeGreaterThan(blob.size);
+    const brandedText = new TextDecoder('latin1').decode(await brandedBlob.arrayBuffer());
+    expect(brandedText).toContain('/Subtype /Image');
 
     const file = employmentLetterPdfFile(draft);
     expect(file.name).toBe('coe-int-qa-sales.pdf');
@@ -156,6 +167,60 @@ describe('EmploymentLetterDialog', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(document.body.textContent).toContain('Enter a date as MM/DD/YYYY.');
+  });
+
+  it('renders logo-rail letterhead when config is supplied and falls back to text-only on error', async () => {
+    await TestBed.configureTestingModule({
+      imports: [EmploymentLetterDialog],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideNoopAnimations(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: HR_PRINT_LETTERHEAD,
+          useValue: {
+            logoUrl: TINY_PNG_DATA_URL,
+            logoAlt: 'Shop Badge',
+            shortAddress: () => '249 Short St.',
+          },
+        },
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            kind: 'offer',
+            person,
+            shop: { ...shop, email: 'hr@example.com' },
+            payBasis: 'daily',
+            ratePhp: 750,
+          },
+        },
+        { provide: MatDialogRef, useValue: { close: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(EmploymentLetterDialog);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const letterhead = document.body.querySelector(
+      'header.letter-letterhead.hr-letterhead-branded',
+    );
+    expect(letterhead).not.toBeNull();
+    const img = letterhead?.querySelector('img.hr-letterhead-badge') as HTMLImageElement | null;
+    expect(img).not.toBeNull();
+    expect(letterhead?.textContent).toContain('249 Short St.');
+    expect(letterhead?.textContent).toContain('(02) 7001-9011 | hr@example.com');
+
+    img?.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(
+      document.body.querySelector('header.letter-letterhead.hr-letterhead-branded'),
+    ).toBeNull();
+    expect(document.body.querySelector('header.letter-letterhead h1')?.textContent).toContain(
+      'Rakkii Cars',
+    );
+    clearLetterheadLogoCache();
   });
 });
 

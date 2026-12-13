@@ -2,9 +2,17 @@ import { Component, ViewEncapsulation, inject, signal } from '@angular/core';
 import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { jsPDF } from 'jspdf';
-import { ShopInfo, DialogComponent, printPdfBlob } from '@hr-host';
+import { FALLBACK_SHOP, ShopInfo, DialogComponent, printPdfBlob } from '@hr-host';
 import { formatPayslipMoney, letterheadLines } from './payroll-payslip';
 import { ThirteenthMonthRow } from './payroll.models';
+import {
+  HR_PRINT_LETTERHEAD,
+  HrPrintLetterheadComponent,
+  drawPdfLetterhead,
+  getCachedLetterheadLogo,
+  preloadLetterheadLogo,
+} from '../print-letterhead';
+
 import { pdfText } from '../pdf-text';
 
 export interface ThirteenthPrintData {
@@ -20,15 +28,15 @@ export function thirteenthFileName(year: number): string {
 }
 
 /** A4 PDF for the 13th-month estimate sheet. */
-export function buildThirteenthPdf(data: ThirteenthPrintData): Blob {
+export function buildThirteenthPdf(data: ThirteenthPrintData, logoDataUrl?: string | null): Blob {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const margin = 14;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const maxWidth = pageWidth - margin * 2;
   const lineGap = 5;
-  const head = letterheadLines(data.shop);
-  let y = margin;
+  const head = letterheadLines(data.shop ?? FALLBACK_SHOP);
+  let y = drawPdfLetterhead(doc, head, { margin, lineGap, logoDataUrl });
 
   const ensureSpace = (needed: number) => {
     if (y + needed > pageHeight - margin) {
@@ -45,15 +53,6 @@ export function buildThirteenthPdf(data: ThirteenthPrintData): Blob {
     doc.text(lines, margin, y);
     y += lines.length * lineGap;
   };
-
-  writeWrapped(head.title, 16, 'bold');
-  y += 1;
-  if (head.legal && head.legal !== head.title) {
-    writeWrapped(head.legal, 11);
-  }
-  if (head.contact) {
-    writeWrapped(head.contact, 11);
-  }
 
   y += 5;
   writeWrapped(`13th-month estimate ${data.year}`, 14, 'bold');
@@ -97,7 +96,7 @@ export function buildThirteenthPdf(data: ThirteenthPrintData): Blob {
 
 @Component({
   selector: 'app-thirteenth-summary-dialog',
-  imports: [DialogComponent, MatDialogModule, MatButton],
+  imports: [DialogComponent, MatDialogModule, MatButton, HrPrintLetterheadComponent],
   encapsulation: ViewEncapsulation.None,
   template: `
     <ops-dialog title="13th-month summary">
@@ -105,15 +104,12 @@ export function buildThirteenthPdf(data: ThirteenthPrintData): Blob {
         <p class="ops-error" role="alert">{{ error() }}</p>
       }
       <article class="thirteenth-sheet" data-thirteenth-summary>
-        <header class="thirteenth-letterhead">
-          <h1>{{ head.title }}</h1>
-          @if (head.legal && head.legal !== head.title) {
-            <p>{{ head.legal }}</p>
-          }
-          @if (head.contact) {
-            <p>{{ head.contact }}</p>
-          }
-        </header>
+        <hr-print-letterhead
+          headerClass="thirteenth-letterhead"
+          [letterhead]="head"
+          [logoFailed]="logoFailed()"
+          (logoError)="logoFailed.set(true)"
+        />
         <h2>13th-month estimate {{ data.year }}</h2>
         @if (data.lockLine) {
           <p class="thirteenth-lock" data-thirteenth-lock>{{ data.lockLine }}</p>
@@ -231,9 +227,17 @@ export function buildThirteenthPdf(data: ThirteenthPrintData): Blob {
   `,
 })
 export class ThirteenthSummaryDialog {
+  private readonly letterheadConfig = inject(HR_PRINT_LETTERHEAD, { optional: true });
   protected readonly data = inject<ThirteenthPrintData>(MAT_DIALOG_DATA);
-  protected readonly head = letterheadLines(this.data.shop);
+  protected readonly head = letterheadLines(this.data.shop, this.letterheadConfig);
+  protected readonly logoFailed = signal(false);
   protected readonly error = signal('');
+
+  constructor() {
+    if (this.head.logoUrl) {
+      void preloadLetterheadLogo(this.head.logoUrl);
+    }
+  }
 
   protected money(amount: number | null | undefined): string {
     return formatPayslipMoney(amount);
@@ -252,8 +256,17 @@ export class ThirteenthSummaryDialog {
 
   protected print(): void {
     this.error.set('');
+    const logoUrl = this.logoFailed() ? null : this.head.logoUrl;
+    if (logoUrl && !getCachedLetterheadLogo(logoUrl)) {
+      void preloadLetterheadLogo(logoUrl).then((dataUrl) => this.buildAndPrint(dataUrl));
+      return;
+    }
+    this.buildAndPrint(getCachedLetterheadLogo(logoUrl));
+  }
+
+  private buildAndPrint(logoDataUrl: string | null): void {
     try {
-      const blob = buildThirteenthPdf(this.data);
+      const blob = buildThirteenthPdf(this.data, logoDataUrl);
       printPdfBlob(blob, `13th-month estimate ${this.data.year}`);
     } catch {
       this.error.set('Could not build the PDF.');

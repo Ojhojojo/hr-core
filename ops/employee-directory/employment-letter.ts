@@ -5,10 +5,20 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatError, MatFormField, MatLabel } from '@angular/material/form-field';
 import { MatInput } from '@angular/material/input';
 import { jsPDF } from 'jspdf';
-import { ShopInfo, apiErrorMessage, manilaToday, OpsDateModule } from '@hr-host';
+import { FALLBACK_SHOP, ShopInfo, apiErrorMessage, manilaToday, OpsDateModule } from '@hr-host';
 import { EmployeeCard, EmployeeDirectoryApi, EmploymentDocType } from './employee-directory.api';
 import { personRoleLabel } from './employee-directory.dialogs';
 import { pdfText } from '../pdf-text';
+import {
+  HR_PRINT_LETTERHEAD,
+  HrPrintLetterheadComponent,
+  HrPrintLetterheadConfig,
+  PrintLetterhead,
+  buildPrintLetterhead,
+  drawPdfLetterhead,
+  getCachedLetterheadLogo,
+  preloadLetterheadLogo,
+} from '../print-letterhead';
 
 export type EmploymentLetterKind = 'offer' | 'coe';
 
@@ -19,6 +29,7 @@ export interface EmploymentLetterDraft {
   legalName: string;
   address: string;
   phone: string;
+  email?: string;
   workerName: string;
   position: string;
   startDate: string;
@@ -65,7 +76,7 @@ export function emptyLetterDraft(
   data: EmploymentLetterDialogData,
   issuedOn = manilaToday(),
 ): EmploymentLetterDraft {
-  const trading = data.shop?.tradingName?.trim() || 'Rakkii Cars';
+  const trading = data.shop?.tradingName?.trim() || FALLBACK_SHOP.tradingName || '';
   const legal = data.shop?.legalName?.trim() || trading;
   const rate =
     data.ratePhp == null || Number.isNaN(Number(data.ratePhp)) ? '' : String(data.ratePhp);
@@ -76,6 +87,7 @@ export function emptyLetterDraft(
     legalName: legal,
     address: data.shop?.address?.trim() ?? '',
     phone: data.shop?.phone?.trim() ?? '',
+    email: data.shop?.email?.trim() ?? '',
     workerName: data.person.displayName,
     position:
       data.person.position?.trim() || personRoleLabel(data.person.role, data.person.subrole),
@@ -83,6 +95,22 @@ export function emptyLetterDraft(
     payBasis: data.payBasis?.trim() ?? '',
     ratePhp: rate,
   };
+}
+
+export function letterHeadForDraft(
+  draft: EmploymentLetterDraft,
+  config?: HrPrintLetterheadConfig | null,
+): PrintLetterhead {
+  return buildPrintLetterhead(
+    {
+      tradingName: draft.tradingName,
+      legalName: draft.legalName,
+      address: draft.address,
+      phone: draft.phone,
+      email: draft.email ?? '',
+    },
+    config,
+  );
 }
 
 /** "22000" → "22,000.00"; anything that is not a plain number is printed as typed. */
@@ -140,14 +168,18 @@ export function letterFileName(draft: EmploymentLetterDraft): string {
 }
 
 /** A4 PDF from draft fields — used for Save and Print. */
-export function buildEmploymentLetterPdf(draft: EmploymentLetterDraft): Blob {
+export function buildEmploymentLetterPdf(
+  draft: EmploymentLetterDraft,
+  logoDataUrl?: string | null,
+): Blob {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const margin = 16;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const maxWidth = pageWidth - margin * 2;
   const lineGap = 5.2;
-  let y = margin;
+  const head = letterHeadForDraft(draft);
+  let y = drawPdfLetterhead(doc, head, { margin, lineGap, logoDataUrl });
 
   const ensureSpace = (needed: number) => {
     if (y + needed > pageHeight - margin) {
@@ -164,18 +196,6 @@ export function buildEmploymentLetterPdf(draft: EmploymentLetterDraft): Blob {
     doc.text(lines, margin, y);
     y += lines.length * lineGap;
   };
-
-  const heading = draft.tradingName.trim() || draft.legalName.trim() || 'Rakkii Cars';
-  writeWrapped(heading, 16, 'bold');
-  y += 1;
-
-  if (draft.legalName.trim()) {
-    writeWrapped(draft.legalName.trim(), 11);
-  }
-  const place = [draft.address.trim(), draft.phone.trim()].filter(Boolean).join(' · ');
-  if (place) {
-    writeWrapped(place, 11);
-  }
 
   y += 6;
   writeWrapped(letterTitle(draft.kind), 14, 'bold');
@@ -196,8 +216,11 @@ export function buildEmploymentLetterPdf(draft: EmploymentLetterDraft): Blob {
   return doc.output('blob');
 }
 
-export function employmentLetterPdfFile(draft: EmploymentLetterDraft): File {
-  return new File([buildEmploymentLetterPdf(draft)], letterFileName(draft), {
+export function employmentLetterPdfFile(
+  draft: EmploymentLetterDraft,
+  logoDataUrl?: string | null,
+): File {
+  return new File([buildEmploymentLetterPdf(draft, logoDataUrl)], letterFileName(draft), {
     type: 'application/pdf',
   });
 }
@@ -213,6 +236,7 @@ export function employmentLetterPdfFile(draft: EmploymentLetterDraft): File {
     MatError,
     MatInput,
     OpsDateModule,
+    HrPrintLetterheadComponent,
   ],
   encapsulation: ViewEncapsulation.None,
   template: `
@@ -265,15 +289,12 @@ export function employmentLetterPdfFile(draft: EmploymentLetterDraft): File {
       </div>
 
       <article class="letter-sheet" data-employment-letter>
-        <header>
-          <h1>{{ draft.tradingName }}</h1>
-          <p>{{ draft.legalName }}</p>
-          @if (draft.address || draft.phone) {
-            <p>
-              {{ draft.address }}{{ draft.address && draft.phone ? ' · ' : '' }}{{ draft.phone }}
-            </p>
-          }
-        </header>
+        <hr-print-letterhead
+          headerClass="letter-letterhead"
+          [letterhead]="head()"
+          [logoFailed]="logoFailed()"
+          (logoError)="logoFailed.set(true)"
+        />
         <h2>{{ title() }}</h2>
         @for (line of paragraphs(); track $index) {
           <p>{{ line }}</p>
@@ -375,10 +396,23 @@ export class EmploymentLetterDialog {
   private readonly data = inject<EmploymentLetterDialogData>(MAT_DIALOG_DATA);
   private readonly ref = inject(MatDialogRef<EmploymentLetterDialog, boolean>);
   private readonly api = inject(EmployeeDirectoryApi);
+  private readonly letterheadConfig = inject(HR_PRINT_LETTERHEAD, { optional: true });
 
   protected readonly draft = emptyLetterDraft(this.data);
+  protected readonly logoFailed = signal(false);
   protected readonly saving = signal(false);
   protected readonly error = signal('');
+
+  constructor() {
+    const logoUrl = this.head().logoUrl;
+    if (logoUrl) {
+      void preloadLetterheadLogo(logoUrl);
+    }
+  }
+
+  protected head(): PrintLetterhead {
+    return letterHeadForDraft(this.draft, this.letterheadConfig);
+  }
 
   protected title(): string {
     return letterTitle(this.draft.kind);
@@ -394,8 +428,17 @@ export class EmploymentLetterDialog {
 
   protected print(): void {
     this.error.set('');
+    const logoUrl = this.logoFailed() ? null : this.head().logoUrl;
+    if (logoUrl && !getCachedLetterheadLogo(logoUrl)) {
+      void preloadLetterheadLogo(logoUrl).then((dataUrl) => this.buildAndPrint(dataUrl));
+      return;
+    }
+    this.buildAndPrint(getCachedLetterheadLogo(logoUrl));
+  }
+
+  private buildAndPrint(logoDataUrl: string | null): void {
     try {
-      const blob = buildEmploymentLetterPdf(this.draft);
+      const blob = buildEmploymentLetterPdf(this.draft, logoDataUrl);
       const url = URL.createObjectURL(blob);
       const frame = document.createElement('iframe');
       frame.setAttribute('title', letterTitle(this.draft.kind));
@@ -434,10 +477,22 @@ export class EmploymentLetterDialog {
       return;
     }
 
+    const logoUrl = this.logoFailed() ? null : this.head().logoUrl;
+    if (logoUrl && !getCachedLetterheadLogo(logoUrl)) {
+      this.saving.set(true);
+      this.error.set('');
+      void preloadLetterheadLogo(logoUrl).then((dataUrl) => this.uploadPdf(dataUrl));
+      return;
+    }
+    this.uploadPdf(getCachedLetterheadLogo(logoUrl));
+  }
+
+  private uploadPdf(logoDataUrl: string | null): void {
     let file: File;
     try {
-      file = employmentLetterPdfFile(this.draft);
+      file = employmentLetterPdfFile(this.draft, logoDataUrl);
     } catch {
+      this.saving.set(false);
       this.error.set('Could not build the PDF.');
       return;
     }

@@ -22,6 +22,12 @@ import {
 import { PayrollApi } from '../payroll/payroll.api';
 import { MyPayslipDetail, MyPayslipSummary, Payslip } from '../payroll/payroll.models';
 import { myPayslipDetailToPayslip } from './my-payslip.format';
+import {
+  HR_PRINT_LETTERHEAD,
+  buildPrintLetterhead,
+  getCachedLetterheadLogo,
+  preloadLetterheadLogo,
+} from '../print-letterhead';
 
 /**
  * Worker self-service: a history of the caller's own finalised payslips. Every row comes from a
@@ -236,6 +242,7 @@ import { myPayslipDetailToPayslip } from './my-payslip.format';
 export class MyPayslipPage {
   private readonly api = inject(PayrollApi);
   private readonly shopApi = inject(ShopApiService);
+  private readonly letterheadConfig = inject(HR_PRINT_LETTERHEAD, { optional: true });
 
   protected readonly columns = ['period', 'gross', 'net'] as const;
   protected readonly payslips = signal<MyPayslipSummary[]>([]);
@@ -261,6 +268,10 @@ export class MyPayslipPage {
     this.shopApi.getShop().subscribe({
       next: (shop) => {
         this.shop = shop;
+        const logoUrl = buildPrintLetterhead(shop, this.letterheadConfig).logoUrl;
+        if (logoUrl) {
+          void preloadLetterheadLogo(logoUrl);
+        }
       },
     });
     this.load();
@@ -316,17 +327,32 @@ export class MyPayslipPage {
     }
     this.error.set('');
     this.printing.set(true);
-    const run = (shop: ShopInfo | null) => {
+    const runWithLogo = (shop: ShopInfo | null, logoDataUrl: string | null) => {
       try {
         const view = payslipViewFromApi(slip);
         const lockLine = payrollLockLine(slip.source, slip.lockedAtUtc, slip.lockedByName);
-        const blob = buildPayslipPdf(shop, slip.from, slip.to, [view], lockLine || null);
+        const blob = buildPayslipPdf(
+          shop,
+          slip.from,
+          slip.to,
+          [view],
+          lockLine || null,
+          logoDataUrl,
+        );
         printPdfBlob(blob, 'Payslip');
       } catch {
         this.error.set('Could not build the PDF.');
       } finally {
         this.printing.set(false);
       }
+    };
+    const run = (shop: ShopInfo | null) => {
+      const logoUrl = buildPrintLetterhead(shop, this.letterheadConfig).logoUrl;
+      if (logoUrl && !getCachedLetterheadLogo(logoUrl)) {
+        void preloadLetterheadLogo(logoUrl).then((dataUrl) => runWithLogo(shop, dataUrl));
+        return;
+      }
+      runWithLogo(shop, getCachedLetterheadLogo(logoUrl));
     };
     if (this.shop) {
       run(this.shop);

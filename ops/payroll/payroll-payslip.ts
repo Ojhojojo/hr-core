@@ -3,6 +3,7 @@ import { MatButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { jsPDF } from 'jspdf';
 import {
+  FALLBACK_SHOP,
   ShopInfo,
   apiErrorMessage,
   printPdfBlob,
@@ -14,6 +15,16 @@ import { PayrollApi } from './payroll.api';
 import { Payslip, PayrollDeductionDraft, PayrollStaffRow } from './payroll.models';
 import { formatDayRange } from '../hr-dates';
 import { pdfText } from '../pdf-text';
+import {
+  HR_PRINT_LETTERHEAD,
+  HrPrintLetterheadComponent,
+  HrPrintLetterheadConfig,
+  PrintLetterhead,
+  buildPrintLetterhead,
+  drawPdfLetterhead,
+  getCachedLetterheadLogo,
+  preloadLetterheadLogo,
+} from '../print-letterhead';
 
 export { printPdfBlob } from '@hr-host';
 
@@ -266,18 +277,11 @@ export function buildPayslipView(
   };
 }
 
-export function letterheadLines(shop: ShopInfo | null | undefined): {
-  title: string;
-  legal: string;
-  contact: string;
-} {
-  const trading = shop?.tradingName?.trim() || 'Rakkii Cars';
-  const legal = shop?.legalName?.trim() || trading;
-  const contact = [shop?.address, shop?.phone, shop?.email]
-    .map((part) => (part ?? '').trim())
-    .filter(Boolean)
-    .join(' · ');
-  return { title: trading, legal, contact };
+export function letterheadLines(
+  shop: ShopInfo | null | undefined,
+  config?: HrPrintLetterheadConfig | null,
+): PrintLetterhead {
+  return buildPrintLetterhead(shop ?? FALLBACK_SHOP, config);
 }
 
 export function payslipFileSlug(name: string): string {
@@ -303,6 +307,7 @@ export function buildPayslipPdf(
   periodTo: string,
   slips: PayslipView[],
   lockLine?: string | null,
+  logoDataUrl?: string | null,
 ): Blob {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const margin = 16;
@@ -343,14 +348,7 @@ export function buildPayslipPdf(
       y += lineGap;
     };
 
-    writeWrapped(head.title, 16, 'bold');
-    y += 1;
-    if (head.legal && head.legal !== head.title) {
-      writeWrapped(head.legal, 11);
-    }
-    if (head.contact) {
-      writeWrapped(head.contact, 11);
-    }
+    y = drawPdfLetterhead(doc, head, { margin, lineGap, logoDataUrl });
 
     y += 6;
     writeWrapped('Payslip', 14, 'bold');
@@ -403,7 +401,7 @@ export function buildPayslipPdf(
 
 @Component({
   selector: 'app-payslip-dialog',
-  imports: [DialogComponent, MatButton, MatDialogModule],
+  imports: [DialogComponent, MatButton, MatDialogModule, HrPrintLetterheadComponent],
   encapsulation: ViewEncapsulation.None,
   template: `
     <ops-dialog [title]="data.slips.length === 1 ? 'Payslip' : 'Payslips'">
@@ -412,15 +410,12 @@ export function buildPayslipPdf(
       }
       @for (slip of data.slips; track slip.staffName) {
         <article class="payslip-sheet" data-payslip>
-          <header class="payslip-letterhead">
-            <h1>{{ head.title }}</h1>
-            @if (head.legal && head.legal !== head.title) {
-              <p class="payslip-legal">{{ head.legal }}</p>
-            }
-            @if (head.contact) {
-              <p>{{ head.contact }}</p>
-            }
-          </header>
+          <hr-print-letterhead
+            headerClass="payslip-letterhead"
+            [letterhead]="head"
+            [logoFailed]="logoFailed()"
+            (logoError)="logoFailed.set(true)"
+          />
           <h2>Payslip</h2>
           <p class="payslip-period">{{ period }}</p>
           @if (data.lockLine) {
@@ -634,9 +629,11 @@ export class PayslipDialog {
   private readonly api = inject(PayrollApi);
   private readonly ref = inject(MatDialogRef<PayslipDialog, PayslipDialogResult>);
   private readonly confirm = inject(OpsConfirmService);
+  private readonly letterheadConfig = inject(HR_PRINT_LETTERHEAD, { optional: true });
   protected readonly data = inject<PayslipDialogData>(MAT_DIALOG_DATA);
   protected readonly period = formatDayRange(this.data.periodFrom, this.data.periodTo);
-  protected readonly head = letterheadLines(this.data.shop);
+  protected readonly head = letterheadLines(this.data.shop, this.letterheadConfig);
+  protected readonly logoFailed = signal(false);
   protected readonly issuing = signal(false);
   protected readonly error = signal('');
   protected readonly issuedLine = signal(this.data.issue?.issuedLine?.trim() || '');
@@ -647,6 +644,9 @@ export class PayslipDialog {
     this.ref.close = (result?: PayslipDialogResult) => {
       close(result ?? (this.issuedAtUtc ? { issuedAtUtc: this.issuedAtUtc } : undefined));
     };
+    if (this.head.logoUrl) {
+      void preloadLetterheadLogo(this.head.logoUrl);
+    }
   }
 
   protected canIssue(): boolean {
@@ -697,6 +697,15 @@ export class PayslipDialog {
 
   protected print(): void {
     this.error.set('');
+    const logoUrl = this.logoFailed() ? null : this.head.logoUrl;
+    if (logoUrl && !getCachedLetterheadLogo(logoUrl)) {
+      void preloadLetterheadLogo(logoUrl).then((dataUrl) => this.buildAndPrint(dataUrl));
+      return;
+    }
+    this.buildAndPrint(getCachedLetterheadLogo(logoUrl));
+  }
+
+  private buildAndPrint(logoDataUrl: string | null): void {
     try {
       const blob = buildPayslipPdf(
         this.data.shop,
@@ -704,6 +713,7 @@ export class PayslipDialog {
         this.data.periodTo,
         this.data.slips,
         this.data.lockLine,
+        logoDataUrl,
       );
       printPdfBlob(blob, this.data.slips.length === 1 ? 'Payslip' : 'Payslips');
     } catch {
